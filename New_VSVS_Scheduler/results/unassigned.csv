@@ -1,0 +1,105 @@
+Group,First Name,Last Name,Email,Phone Number,Team Leader,Board Member,Teacher,Availability,Start,End,Day
+,,Kahlea Everson,kahlea.everson@mnps.org,513-348-3718,,,TRUE,,2:10 PM,3:00 PM,Monday
+,,Carlee Aslaner,carlee.aslaner@mnps.org,614-557-2903,,,TRUE,,8:15 AM,10:00 AM,Thursday
+,,Carlee Aslaner,carlee.aslaner@mnps.org,614-557-2903,,,TRUE,,10:30 AM,12:15 PM,Thursday
+,,Sarah Brown,sarah.brown@mnps.org,6154189741,,,TRUE,,9:30 AM,10:30 AM,Thursday
+,,Alex Lute,Alex.Lute@mnps.org,6157750077,,,TRUE,,2:15 PM,3:05 PM,Thursday
+,,Johnson,Cheris.Johnson@mnps.org,6155172247,,,TRUE,,3:05 PM,3:55 PM,Monday
+,,Kordell Hunter,kordell.hunter@mnps.org,3379458118,,,TRUE,,10:44 AM,11:34 AM,Thursday
+,,Kordell Hunter,kordell.hunter@mnps.org,3379458118,,,TRUE,,2:05 PM,3:00 PM,Thursday
+,,Lily Joy,Lily.joy@mnps.org,6158009717,,,TRUE,,9:53 AM,10:41 AM,Monday
+,,Lily Joy,Lily.joy@mnps.org,6158009717,,,TRUE,,10:44 AM,11:18 AM,Monday
+,,Cancasci,Esther.cancasci@mnps.org,615-481-0834,,,TRUE,,2:05 PM,2:55 PM,Thursday
+,,Lauren Cecil,lauren.cecil@mnps.org,6155135503,,,TRUE,,2:12 PM,3:02 PM,Monday
+,,Lauren Cecil,lauren.cecil@mnps.org,6155135503,,,TRUE,,3:05 PM,3:55 PM,Monday
+,,James Parsons,james.parsons@mnps.org,615-406-4044,,,TRUE,,8:15 AM,9:15 AM,Tuesday
+,,Katie Madole,katie.madole@mnps.org,615-715-9041,,,TRUE,,9:47 AM,10:37 AM,Wednesday
+,,Katie Madole,katie.madole@mnps.org,615-715-9041,,,TRUE,,2:12 PM,3:02 PM,Wednesday
+,,,,,,,,,,,
+0,Brinnan,Smith,brinnan.m.smith@vanderbilt.edu,(503) 847-5900,,,,"['07:15 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",['07:15 AM'],['07:15 AM']
+0,Kaely,Tornek,kaely.a.tornek@vanderbilt.edu,(302)-287-5330,,TRUE,,['01:15 PM'],['09:00 AM'],['01:15 PM'],['09:00 AM']
+0,Dissirama,Dazimwai,dissirama.g.dazimwai@vanderbilt.edu,629 277 9265,,,,['12:30 PM'],['09:00 AM'],[],[]
+0,Sellome,Haile,sellome.a.haile@vanderbilt.edu,813-420-2756,,,,['09:00 AM'],[],['09:00 AM'],[]
+0,Leah,Buzard,leah.k.buzard@vanderbilt.edu,8594573155,,,,['12:15 PM'],['12:30 PM'],['12:15 PM'],[]
+0,Lauren,Son,lauren.son@vanderbilt.edu,6156305988,,,,['11:00 AM'],['07:15 AM'],['11:00 AM'],['07:15 AM']
+0,Alyssa,Newson,alyssa.l.newson@vanderbilt.edu,(860)949-6076,,TRUE,,"['07:15 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM']","['07:15 AM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM']","['07:15 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM']","['07:15 AM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM']"
+0,Charlotte,Martin,charlotte.a.martin@vanderbilt.edu,3367817163,,,,['07:15 AM'],[],"['07:15 AM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM']",[]
+0,Yun,Yeung,yun.yeung@vanderbilt.edu,2026551708,,,,['10:30 AM'],[],[],['02:45 PM']
+0,Peggy,Shema,peggy.m.shema@vanderbilt.edu,(615)423-0687,,,,['07:15 AM'],['07:15 AM'],['07:15 AM'],['07:15 AM']
+0,Kendall,Kelly,kendall.m.kelly@vanderbilt.edu,6624352400,,,,"['07:15 AM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM']"
+0,Ellie,Rios,elise.k.rios@vanderbilt.edu,(630)824-8292,,TRUE,,"['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM']",[],['07:15 AM'],[]
+0,Alan,He,alan.he@vanderbilt.edu,8085179166,,,,['02:15 PM'],['02:15 PM'],['02:15 PM'],[]
+0,Meklit,Sitotaw,meklit.m.sitotaw@vanderbilt.edu,(615) 630-3805,,TRUE,,['07:15 AM'],['07:15 AM'],"['07:15 AM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",['07:15 AM']
+0,Sabreet,Rehal,sabreet.rehal@vanderbilt.edu,(786) 801-4000,,,,['02:45 PM'],['02:45 PM'],[],[]
+0,Alyssa,Miller,alyssa.m.miller@vanderbilt.edu,(224)255-9646,,,,[],['07:15 AM'],[],['07:15 AM']
+0,Ayanna,Desai,ayanna.a.desai@vanderbilt.edu,6788226613,,,,"['07:15 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:30 PM', '01:45 PM', '02:00 PM']","['07:15 AM', '09:15 AM', '09:30 AM', '09:45 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM']","['07:15 AM', '09:15 AM', '09:30 AM', '09:45 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']"
+0,Griffin,Anderson,griffin.s.anderson@vanderbilt.edu,6124500875,,,,['09:30 AM'],[],[],[]
+0,Owen,Roehrdanz,owen.g.roehrdanz@vanderbilt.edu,7632217085,,,,[],"['09:00 AM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",[],['09:00 AM']
+0,Joseph,Vadaparampil,joseph.s.vadaparampil@vanderbilt.edu,863-602-6292,,,,['10:00 AM'],['02:30 PM'],['10:00 AM'],[]
+0,Nathan,Han,nathan.h.han@vanderbilt.edu,(267)994-9301,,,,[],['03:00 PM'],[],[]
+0,Owen,Dong,owen.dong@vanderbilt.edu,2487602104,,TRUE,,[],['01:30 PM'],[],[]
+0,Auborn,Shepard,auborn.j.shepard@vanderbilt.edu,202-674-8844,,TRUE,,['08:00 AM'],['07:15 AM'],['07:15 AM'],['07:15 AM']
+0,Tessa,Dougherty,tessa.a.dougherty@vanderbilt.edu,(207)653-2387,,,,"['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM']","['07:15 AM', '10:45 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM']","['07:15 AM', '10:45 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']"
+0,Antony,George,antony.m.george@vanderbilt.edu,6152997559,,,,"['07:30 AM', '12:15 PM', '12:30 PM', '12:45 PM']",[],"['07:30 AM', '12:15 PM', '12:30 PM', '12:45 PM']",[]
+0,Ethan,Xiao,ethan.xiao@vanderbilt.edu,6149731282,,,,[],"['10:15 AM', '10:45 AM', '11:00 AM', '11:15 AM', '11:30 AM', '12:15 PM']","['10:00 AM', '11:30 AM']","['10:00 AM', '11:00 AM', '11:15 AM', '11:30 AM', '12:15 PM']"
+0,Alba,Hyland,alba.hyland@vanderbilt.edu,(813)507-5940,,,,['02:00 PM'],[],['02:00 PM'],[]
+0,Brianna,Mariscal,brianna.mariscal@vanderbilt.edu,(407)276-2052,,,,"['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['09:45 AM', '12:30 PM', '12:45 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '02:30 PM', '02:45 PM', '03:00 PM']","['09:45 AM', '12:30 PM', '12:45 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']"
+0,Jieon,Ki,jieon.ki@vanderbilt.edu,4703469553,,,,[],['11:00 AM'],[],['11:00 AM']
+0,Hannah,Ki,haeon.ki@vanderbilt.edu,4703469552,,,,[],['11:00 AM'],[],['11:00 AM']
+0,Ariana,Sierra,ariana.g.sierra@vanderbilt.edu,4079630185,,TRUE,,[],['12:00 PM'],[],['12:00 PM']
+0,Nicholas,Duque,nicholas.duque@vanderbilt.edu,305-318-4445,,,,"['07:15 AM', '10:00 AM', '10:15 AM', '10:30 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '10:00 AM', '10:15 AM', '10:30 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['07:15 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']"
+0,Apple,Wu,apple.wu@vanderbilt.edu,6159975141,,TRUE,,['07:15 AM'],['07:15 AM'],['07:15 AM'],['07:15 AM']
+0,Peter,Thompson,peter.c.thompson@vanderbilt.edu,206-999-4902,,,,['07:30 AM'],[],[],['07:30 AM']
+0,Nolan,Boerner,nolan.a.boerner@vanderbilt.edu,2624981607,,,,[],[],[],['07:15 AM']
+0,Christa,Estes,christa.l.estes@vanderbilt.edu,(901)336-5217,,,,['07:15 AM'],"['07:15 AM', '09:30 AM', '09:45 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '11:00 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM']","['07:15 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM']","['07:15 AM', '09:30 AM', '09:45 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '11:00 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM']"
+0,Chloe,Barreto-massad,chloe.barreto-massad@vanderbilt.edu,5613078689,,,,"['07:15 AM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",['07:15 AM'],['07:15 AM'],['07:15 AM']
+0,Austin,Avalos,austin.d.avalos@vanderbilt.edu,832-790-4923,,,,[],[],['01:30 PM'],['03:00 PM']
+0,Emma,De felippo,emma.a.de.felippo@vanderbilt.edu,(949)308-5971,,,,[],[],['01:30 PM'],['02:45 PM']
+0,Siena,Austin,siena.k.austin@vanderbilt.edu,615-886-0486,,,,['07:15 AM'],[],[],[]
+0,Maria,Cardenas,maria.g.cardenas@vanderbilt.edu,(786)868-2877,,,,['10:00 AM'],"['07:15 AM', '02:45 PM', '03:00 PM', '03:15 PM']","['10:00 AM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",['07:15 AM']
+0,Henry,Kath,henry.t.kath@vanderbilt.edu,2145051405,,,,['11:15 AM'],['11:15 AM'],[],['11:15 AM']
+0,Jessica,Zdep,jessica.l.zdep@vanderbilt.edu,(908)666-2431,,,,[],['07:15 AM'],['07:15 AM'],['07:15 AM']
+0,Parthav,Gavini,parthav.gavini@vanderbilt.edu,(513) 780-7929,,,,['08:00 AM'],[],['08:00 AM'],[]
+0,Robyn,Tantleff,robyn.l.tantleff@vanderbilt.edu,(312)888-0744,,,,[],"['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM']",['07:15 AM'],"['07:15 AM', '10:00 AM', '10:15 AM', '10:30 AM', '10:45 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM']"
+0,Jun,Kim,yeonjun.kim@vanderbilt.edu,615-710-2337,,TRUE,,[],[],['12:00 PM'],['10:45 AM']
+0,Elyse,Gellad,elyse.gellad@vanderbilt.edu,(984)710-4593,,,,[],[],['02:30 PM'],[]
+0,Angie,Li,angie.li@vanderbilt.edu,4156905505,,TRUE,,[],[],[],['11:15 AM']
+0,Sierra,Nelson,sierra.a.nelson@vanderbilt.edu,9044790717,,,,[],['09:00 AM'],[],[]
+0,Jessica,Lai,qisi.lai@vanderbilt.edu,9527373636,,,,['07:30 AM'],['07:30 AM'],['07:30 AM'],['07:30 AM']
+0,Amit,Sela,amit.sela@vanderbilt.edu,2035546886,,,,['07:15 AM'],['07:15 AM'],['07:15 AM'],['07:15 AM']
+0,Rahul,Karthik,rahul.karthik@vanderbilt.edu,205-437-2060,,,,['09:00 AM'],[],[],[]
+0,Remington,Bristol,remington.a.bristol@vanderbilt.edu,(207)730-9207,,,,[],[],['01:30 PM'],[]
+0,Samuel,Chan,samuel.z.chan@vanderbilt.edu,(917)535-5189,,,,"['07:15 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM']","['07:15 AM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM']","['07:15 AM', '11:15 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM']",['07:15 AM']
+0,Maxim,Krepp,maxim.krepp@vanderbilt.edu,2402052417,,,,['10:15 AM'],[],['10:15 AM'],[]
+0,Hunter,Shi,hunter.y.shi@vanderbilt.edu,2547179618,,,,"['08:00 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM']",[],['08:00 AM'],[]
+0,Carly,Cavanaugh,carly.r.cavanaugh@vanderbilt.edu,6153194488,,,,"['09:00 AM', '02:00 PM', '02:15 PM', '02:30 PM']",[],['09:00 AM'],[]
+0,David,Andrade,david.andrade@vanderbilt.edu,7064833989,,,,"['09:15 AM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",[],['09:15 AM'],"['12:45 PM', '01:30 PM', '01:45 PM']"
+0,Tyler,Jeong,tyler.j.jeong@vanderbilt.edu,(201)851-6575,,,,[],"['10:00 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM']",[],[]
+0,Bethany,Atenidegbe,bethany.o.atenidegbe@vanderbilt.edu,(240)556-4097,,,,[],[],[],['11:00 AM']
+0,Elliott kim,Kim,sehoon.e.kim@vanderbilt.edu,901-610-9691,,,,['07:15 AM'],['10:00 AM'],['07:15 AM'],['10:00 AM']
+0,Eliana,Mehta,eliana.l.mehta@vanderbilt.edu,7132057491,,,,"['08:15 AM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM']",['08:15 AM'],"['08:15 AM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM']",['08:15 AM']
+0,Ana marisol,Sanchez lopez,ana.m.sanchez.lopez@vanderbilt.edu,(832)574-2556,,,,"['08:45 AM', '12:30 PM']",['07:15 AM'],"['07:15 AM', '12:30 PM']","['07:15 AM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM']"
+0,Sylmond domingo,Domingo,sylmond.i.domingo@vanderbilt.edu,6783782570,,,,[],[],[],"['07:15 AM', '09:30 AM']"
+0,Willow,Nauber,willow.g.nauber@vanderbilt.edu,6264878586,,,,[],['07:15 AM'],['10:00 AM'],['07:15 AM']
+0,Sophie,Prince,sophia.g.prince@vanderbilt.edu,2145045209,,,,[],"['08:00 AM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM']",['08:00 AM'],['08:00 AM']
+0,Frantz-lynne,Guillet,frantz-lynne.l.guillet@vanderbilt.edu,6232687846,,,,['07:15 AM'],[],[],"['09:30 AM', '12:15 PM', '12:30 PM', '12:45 PM']"
+0,Claire,Fredrickson,claire.l.fredrickson@vanderbilt.edu,8324946424,,,,[],['08:00 AM'],[],['08:00 AM']
+0,Raghav,Pallapothu,raghav.pallapothu@vanderbilt.edu,6073130729,,,,['07:15 AM'],['07:15 AM'],['07:15 AM'],"['07:15 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM']"
+0,Ahmed,Aslam,ahmed.j.aslam@vanderbilt.edu,6159551574,,,,[],['09:15 AM'],['01:00 PM'],['09:15 AM']
+0,Adam,Smyth,adam.c.smyth@vanderbilt.edu,(931)922-8076,,,,[],['09:15 AM'],['01:00 PM'],[]
+0,Joey,Xie,joey.t.xie@vanderbilt.edu,4704693539,,TRUE,,"['09:45 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM']",['09:45 AM'],"['09:45 AM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM']",['09:45 AM']
+0,Elissa,Roser,elissa.l.roser@vanderbilt.edu,7132599470,,,,['11:15 AM'],[],['12:30 PM'],['01:30 PM']
+0,Aryan,Patel,aryan.a.patel@vanderbilt.edu,8654400842,,,,['09:00 AM'],[],[],[]
+0,Shan,Jiang,shan.jiang.1@vanderbilt.edu,6462808368,,,,['12:15 PM'],[],['12:15 PM'],[]
+0,Bethlihem,Tesfazion,bethlihem.tesfazion@vanderbilt.edu,9014987548,,,,['07:15 AM'],[],['09:15 AM'],[]
+0,Joshua,Ye,joshua.z.ye@vanderbilt.edu,9255536578,,TRUE,,['03:00 PM'],[],['03:00 PM'],[]
+0,Farhan,Hossain,farhan.hossain@vanderbilt.edu,(646)897-7035,,,,[],['10:00 AM'],[],['10:00 AM']
+0,Saim,Jehangir,saim.jehangir@vanderbilt.edu,2055789236,,,,[],['10:00 AM'],[],['10:00 AM']
+0,Maria,Arrece garcia,maria.g.arrece.garcia@vanderbilt.edu,720-474-6710,,,,[],"['07:15 AM', '11:00 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",[],['07:15 AM']
+0,Esha,Patel,esha.k.patel@vanderbilt.edu,3188802701,,,,"['07:15 AM', '11:15 AM', '11:30 AM', '11:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']","['12:30 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM']",['07:15 AM'],[]
+0,Joshua,Tan,joshua.tan@vanderbilt.edu,6156847449,,TRUE,,['12:00 PM'],[],['12:00 PM'],[]
+0,Claire,Kim,claire.kim.1@vanderbilt.edu,7067159412,,TRUE,,[],[],[],['12:45 PM']
+0,Julie,Qi,julie.qi@vanderbilt.edu,6292039102,,,,"['07:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",[],"['07:45 AM', '12:00 PM', '12:15 PM', '12:30 PM', '12:45 PM', '01:00 PM', '01:15 PM', '01:30 PM', '01:45 PM', '02:00 PM', '02:15 PM', '02:30 PM', '02:45 PM', '03:00 PM', '03:15 PM']",[]
+0,Kaden,Shahidzadeh,kaden.r.shahidzadeh@vanderbilt.edu,(469)500-2787,,,,['09:00 AM'],[],[],[]
+0,Molly,Youn,molly.s.youn@vanderbilt.edu,469-486-2595,,,,[],[],['10:15 AM'],['02:45 PM']
+0,Savannah,O’donoghue,savannah.j.odonoghue@vanderbilt.edu,7032697865,,,,[],[],['01:15 PM'],['12:30 PM']

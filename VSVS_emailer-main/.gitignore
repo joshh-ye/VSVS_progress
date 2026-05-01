@@ -1,0 +1,55 @@
+# ===========================================
+# VSVS Machine .gitignore
+# ===========================================
+
+# Generated Output Files
+output/
+MAIN_SHEET.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Virtual Environment
+venv/
+env/
+.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Cookie/Session attempts (drafts kept for reference)
+.outlook_cookies.pkl
+.chrome_profile/
+.ms_token_cache.json
+ms_config.json
+
+# Test files
+test_*.py
+
+# Debug/temp files
+DEBUG_SUMMARY.md
+*.log
+
+# PDF outputs in root (old location - now in output/)
+# Keep these ignored in case old files exist
+checkout_week*.pdf
+label_w*.pdf
+teams_table*.pdf

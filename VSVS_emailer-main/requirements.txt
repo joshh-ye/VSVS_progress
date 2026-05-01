@@ -1,0 +1,6 @@
+selenium
+webdriver-manager
+Pillow
+pynput
+pandas
+reportlab
