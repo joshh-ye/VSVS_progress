@@ -1,0 +1,29 @@
+# Presentation (personal, not part of the app)
+vsvs_slots_presentation.py
+*.pptx
+
+# Secrets / local config — never commit credentials
+.env
+.env.*
+*.pem
+*.key
+secrets*
+
+# Real volunteer/teacher data exports (names, emails, availability)
+*.xlsx
+*.csv
+*.ics
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Docker local state
+pgdata/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

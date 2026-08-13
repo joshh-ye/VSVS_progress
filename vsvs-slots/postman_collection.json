@@ -1,0 +1,141 @@
+{
+  "info": {
+    "name": "VSVS Slots (local)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base", "value": "http://localhost:8000" },
+    { "key": "teacherToken", "value": "" },
+    { "key": "volunteerToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register teacher",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/auth/register",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Ms. Rivera\",\n  \"email\": \"rivera@example.com\",\n  \"password\": \"pass1234\",\n  \"role\": \"teacher\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('teacherToken', pm.response.json().token);"] } }]
+        },
+        {
+          "name": "Register volunteer",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/auth/register",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Alex Kim\",\n  \"email\": \"alex@example.com\",\n  \"password\": \"pass1234\",\n  \"role\": \"volunteer\"\n}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('volunteerToken', pm.response.json().token);"] } }]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"alex@example.com\",\n  \"password\": \"pass1234\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Slots",
+      "item": [
+        {
+          "name": "Create slot (teacher)",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/slots",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{teacherToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"5th grade science\",\n  \"location\": \"Room 12\",\n  \"day\": \"2026-09-01\",\n  \"start_time\": \"10:00\",\n  \"end_time\": \"11:00\",\n  \"capacity\": 2,\n  \"min_size\": 1\n}" }
+          }
+        },
+        {
+          "name": "List slots",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/slots",
+            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+          }
+        },
+        {
+          "name": "Sign up (volunteer)",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/slots/1/signup",
+            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+          }
+        },
+        {
+          "name": "Cancel signup",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/slots/1/signup",
+            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+          }
+        },
+        {
+          "name": "Reshuffle (teacher)",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/slots/reshuffle",
+            "header": [{ "key": "Authorization", "value": "Bearer {{teacherToken}}" }]
+          }
+        },
+        {
+          "name": "Delete slot (teacher)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base}}/slots/1",
+            "header": [{ "key": "Authorization", "value": "Bearer {{teacherToken}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Availability",
+      "item": [
+        {
+          "name": "List my availability",
+          "request": {
+            "method": "GET",
+            "url": "{{base}}/availability",
+            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+          }
+        },
+        {
+          "name": "Add free window",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/availability",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{volunteerToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"start\": \"2026-09-01T09:00:00\",\n  \"end\": \"2026-09-01T12:00:00\"\n}" }
+          }
+        },
+        {
+          "name": "Google-style busy sync",
+          "request": {
+            "method": "POST",
+            "url": "{{base}}/availability/google-sync",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{volunteerToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"range_start\": \"2026-09-01T07:00:00\",\n  \"range_end\": \"2026-09-01T20:00:00\",\n  \"busy\": [\n    { \"start\": \"2026-09-01T12:00:00\", \"end\": \"2026-09-01T14:00:00\" }\n  ]\n}" }
+          }
+        }
+      ]
+    }
+  ]
+}

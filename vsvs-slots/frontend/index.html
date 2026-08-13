@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VSVS Slots</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #fff; --ink: #1c2333; --muted: #6b7280;
+    --accent: #4f46e5; --ok: #059669; --warn: #d97706; --bad: #dc2626;
+    --line: #e5e7eb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--accent); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
+  input, select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button.danger { background: var(--bad); }
+  .slot { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 10px 0; display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: var(--accent); }
+  .badge.free { background: #ecfdf5; color: var(--ok); }
+  .badge.busy { background: #fef2f2; color: var(--bad); }
+  .badge.wait { background: #fffbeb; color: var(--warn); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .msg { padding: 10px 14px; border-radius: 8px; background: #eef2ff; margin-bottom: 14px; white-space: pre-wrap; }
+  h2 { font-size: 16px; }
+  ul.names { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>VSVS Slots</h1>
+  <div id="who"></div>
+</header>
+<main id="app"></main>
+<script>
+const API = `http://${location.hostname}:8000`;
+let auth = JSON.parse(localStorage.getItem("vsvs_auth") || "null");
+
+// FastAPI validation errors (422) return detail as a list of
+// {loc, msg, ...} objects rather than a string — turn either shape
+// into a readable message like "Email: value is not a valid email address".
+const FIELD_LABELS = { email: "Email", password: "Password", name: "Name", role: "Role" };
+function errorText(body, fallback) {
+  const d = body && body.detail;
+  if (typeof d === "string") return d;
+  if (Array.isArray(d)) {
+    return d.map(e => {
+      const field = e.loc ? e.loc[e.loc.length - 1] : "";
+      const label = FIELD_LABELS[field] || field;
+      let msg = e.msg || "invalid value";
+      if (label === "Email") msg = "please enter a valid email address (e.g. you@gmail.com)";
+      return label ? `${label}: ${msg}` : msg;
+    }).join("; ");
+  }
+  return fallback || "Request failed";
+}
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign(
+    { "Content-Type": "application/json" },
+    auth ? { Authorization: "Bearer " + auth.token } : {},
+    opts.headers || {}
+  );
+  const r = await fetch(API + path, opts);
+  if (r.status === 204) return null;
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(errorText(body, r.statusText));
+  return body;
+}
+
+const app = document.getElementById("app");
+const who = document.getElementById("who");
+let flash = "";
+
+function setAuth(a) { auth = a; localStorage.setItem("vsvs_auth", JSON.stringify(a)); render(); }
+function logout() { auth = null; localStorage.removeItem("vsvs_auth"); render(); }
+
+function loginView() {
+  who.innerHTML = "";
+  app.innerHTML = `
+  <div class="card">
+    <h2>Sign in / Register</h2>
+    <div class="row">
+      <label>Name (register only)<input id="name"></label>
+      <label>Email<input id="email" type="email"></label>
+      <label>Password<input id="pw" type="password"></label>
+      <label>Role<select id="role"><option>volunteer</option><option>teacher</option></select></label>
+      <button onclick="doAuth('login')">Log in</button>
+      <button class="ghost" onclick="doAuth('register')">Register</button>
+    </div>
+    <p class="muted" id="err"></p>
+  </div>`;
+}
+
+window.doAuth = async (kind) => {
+  try {
+    const body = {
+      email: document.getElementById("email").value,
+      password: document.getElementById("pw").value,
+    };
+    if (kind === "register") {
+      body.name = document.getElementById("name").value;
+      body.role = document.getElementById("role").value;
+    }
+    setAuth(await api("/auth/" + kind, { method: "POST", body: JSON.stringify(body) }));
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+};
+
+function slotCard(s, isTeacher) {
+  const seats = `${s.confirmed_count}/${s.capacity}`;
+  const confirmed = s.signups.filter(x => x.status === "confirmed").map(x => x.volunteer.name);
+  const waitlist = s.signups.filter(x => x.status === "waitlisted").map(x => x.volunteer.name);
+  let action = "";
+  if (!isTeacher) {
+    if (s.my_status === "confirmed") action = `<span class="badge free">confirmed</span> <button class="danger" onclick="cancel(${s.id})">Cancel</button>`;
+    else if (s.my_status === "waitlisted") action = `<span class="badge wait">waitlisted</span> <button class="danger" onclick="cancel(${s.id})">Cancel</button>`;
+    else action = `<button onclick="signup(${s.id})">${s.confirmed_count < s.capacity ? "Sign up" : "Join waitlist"}</button>`;
+  } else {
+    action = `<button class="danger" onclick="delSlot(${s.id})">Delete</button>`;
+  }
+  const freeBadge = !isTeacher && s.volunteer_is_free != null
+    ? `<span class="badge ${s.volunteer_is_free ? "free" : "busy"}">${s.volunteer_is_free ? "you're free" : "conflicts with your calendar"}</span>` : "";
+  return `<div class="slot">
+    <div>
+      <strong>${s.title}</strong> <span class="badge">${seats} seats</span> ${freeBadge}<br>
+      <span class="muted">${s.day} · ${s.start_time.slice(0,5)}–${s.end_time.slice(0,5)} · ${s.location || "no location"} · ${s.teacher.name}</span>
+      ${confirmed.length ? `<ul class="names">${confirmed.map(n=>`<li>${n}</li>`).join("")}</ul>` : ""}
+      ${waitlist.length ? `<p class="muted">Waitlist: ${waitlist.join(", ")}</p>` : ""}
+    </div>
+    <div>${action}</div>
+  </div>`;
+}
+
+async function render() {
+  if (!auth) return loginView();
+  who.innerHTML = `${auth.user.name} (${auth.user.role}) <button class="ghost" style="color:#fff;border-color:#fff" onclick="logout()">Log out</button>`;
+  window.logout = logout;
+  let slots;
+  try { slots = await api("/slots"); } catch (e) { return logout(); }
+  const isTeacher = auth.user.role === "teacher";
+  let html = flash ? `<div class="msg">${flash}</div>` : "";
+  flash = "";
+
+  if (isTeacher) {
+    html += `<div class="card"><h2>Create a slot</h2><div class="row">
+      <label>Title<input id="t_title" placeholder="5th grade science"></label>
+      <label>Date<input id="t_day" type="date"></label>
+      <label>Start<input id="t_start" type="time" value="10:00"></label>
+      <label>End<input id="t_end" type="time" value="11:00"></label>
+      <label>Capacity<input id="t_cap" type="number" value="5" style="width:70px"></label>
+      <label>Location<input id="t_loc"></label>
+      <button onclick="createSlot()">Create</button>
+    </div></div>
+    <div class="card"><h2>All slots</h2><button class="ghost" onclick="reshuffle()">Run reshuffle</button>
+      ${slots.map(s => slotCard(s, true)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
+  } else {
+    html += `<div class="card"><h2>My availability</h2>
+      <div class="row">
+        <label>Free from<input id="a_start" type="datetime-local"></label>
+        <label>until<input id="a_end" type="datetime-local"></label>
+        <button onclick="addAvail()">Add free window</button>
+        <label>Or sync a calendar export (.ics)<input id="ics" type="file" accept=".ics"></label>
+        <button class="ghost" onclick="uploadIcs()">Sync calendar</button>
+      </div>
+      <div id="availList" class="muted" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Open slots</h2>${slots.map(s => slotCard(s, false)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
+  }
+  app.innerHTML = html;
+  if (!isTeacher) {
+    const av = await api("/availability");
+    document.getElementById("availList").innerHTML = av.length
+      ? av.map(a => `${a.start.replace("T", " ")} → ${a.end.replace("T", " ")} (${a.source}) <button class="ghost" onclick="delAvail(${a.id})">✕</button>`).join("<br>")
+      : "No availability yet — add windows or sync your calendar.";
+  }
+}
+
+window.createSlot = async () => {
+  try {
+    await api("/slots", { method: "POST", body: JSON.stringify({
+      title: document.getElementById("t_title").value,
+      day: document.getElementById("t_day").value,
+      start_time: document.getElementById("t_start").value,
+      end_time: document.getElementById("t_end").value,
+      capacity: +document.getElementById("t_cap").value,
+      location: document.getElementById("t_loc").value,
+    })});
+  } catch (e) { flash = "Error: " + e.message; }
+  render();
+};
+window.delSlot = async (id) => { await api(`/slots/${id}`, { method: "DELETE" }); render(); };
+window.signup = async (id) => {
+  try { await api(`/slots/${id}/signup`, { method: "POST" }); }
+  catch (e) { flash = "Error: " + e.message; }
+  render();
+};
+window.cancel = async (id) => { await api(`/slots/${id}/signup`, { method: "DELETE" }); render(); };
+window.addAvail = async () => {
+  try {
+    await api("/availability", { method: "POST", body: JSON.stringify({
+      start: document.getElementById("a_start").value,
+      end: document.getElementById("a_end").value,
+    })});
+  } catch (e) { flash = "Error: " + e.message; }
+  render();
+};
+window.delAvail = async (id) => { await api(`/availability/${id}`, { method: "DELETE" }); render(); };
+window.uploadIcs = async () => {
+  const f = document.getElementById("ics").files[0];
+  if (!f) { flash = "Pick a .ics file first"; return render(); }
+  const fd = new FormData();
+  fd.append("file", f);
+  const r = await fetch(API + "/availability/ics-upload", {
+    method: "POST", headers: { Authorization: "Bearer " + auth.token }, body: fd,
+  });
+  const body = await r.json().catch(() => ({}));
+  flash = r.ok ? `Synced: ${body.events_parsed} events → ${body.free_windows_created} free windows` : "Error: " + errorText(body, r.statusText);
+  render();
+};
+window.reshuffle = async () => {
+  const rep = await api("/slots/reshuffle", { method: "POST" });
+  flash = `Reshuffle done. Placed ${rep.placed_total}.` +
+    (rep.moved.length ? `\nMoved: ${rep.moved.join("; ")}` : "") +
+    (rep.promoted.length ? `\nPromoted from waitlist: ${rep.promoted.join("; ")}` : "") +
+    (rep.still_waitlisted.length ? `\nStill waitlisted: ${rep.still_waitlisted.join(", ")}` : "");
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
