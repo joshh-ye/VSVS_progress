@@ -116,3 +116,21 @@ class Schedule:
 
 
 
+    def explain_mismatch(self, classroom: Classroom):
+        """ Diagnostic helper: returns None if the schedule can make the class,
+        otherwise a short human-readable reason it can't. Does not consider
+        classroom capacity -- purely a schedule-overlap check, for telling
+        "no compatible time" apart from "ran out of room" during diagnostics. """
+
+        if self.can_make_class(classroom):
+            return None
+
+        weekday_schedule = self.processed_schedule[classroom.weekday]
+        if not weekday_schedule:
+            return f"no availability on {classroom.weekday}"
+
+        return (f"available on {classroom.weekday} but no free block long enough "
+                f"for {classroom.duration():.0f} min (class length + travel time)")
+
+
+

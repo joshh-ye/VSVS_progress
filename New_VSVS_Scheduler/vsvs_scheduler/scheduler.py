@@ -44,15 +44,72 @@ class Scheduler:
                 classroom.change_to_next_preferred_day()
                 self.assign_volunteers()
             num_days_to_try -= 1
-        
-        self.assign_volunteers("last_round")
+
+        # Run the catch-all round repeatedly until a full pass makes no new
+        # assignments. A single pass can miss placements that only became
+        # possible because of assignments made later in the same pass.
+        made_progress = True
+        while made_progress:
+            before = sum(1 for volunteer in self.individuals if volunteer.group_number != -1)
+            self.assign_volunteers("last_round")
+            after = sum(1 for volunteer in self.individuals if volunteer.group_number != -1)
+            made_progress = after > before
 
         if missing_team_leaders:
             warnings.warn(f'WARNING: Classrooms are missing team leaders: {missing_team_leaders}')
         if self.incomplete_classrooms:
             warnings.warn(f'WARNING: Classrooms without necessary number of volunteers {self.incomplete_classrooms}')
-        return {"unassigned": self.unassigned_partners}
-    
+        return {"unassigned": self.unassigned_partners, "diagnostics": self.diagnose_unassigned()}
+
+
+
+    def diagnose_unassigned(self):
+        """ For every volunteer left unassigned after create_assignments(), classify why:
+
+        - "no_schedule_match": their availability never overlaps any classroom's
+          time + travel-time window -- a data problem (not enough overlap exists),
+          no amount of better matching logic fixes this.
+        - "capacity_or_ordering": at least one classroom's schedule *would* have
+          worked for them, but they didn't get placed there -- meaning it filled up
+          or the greedy assignment order missed them. This is the bucket that a
+          smarter/backtracking algorithm could actually recover.
+
+        Returns a dict with per-volunteer reasons plus aggregate counts, so it's
+        easy to see which bucket is worth investing more algorithm work on.
+        """
+
+        unassigned = [volunteer for volunteer in self.individuals if volunteer.group_number == -1]
+
+        per_volunteer = {}
+        no_schedule_match = 0
+        capacity_or_ordering = 0
+
+        for volunteer in unassigned:
+            schedule_worked_somewhere = False
+            reasons = []
+            for classroom in self.classrooms:
+                reason = volunteer.availability.explain_mismatch(classroom)
+                if reason is None:
+                    schedule_worked_somewhere = True
+                else:
+                    reasons.append(f"{classroom.teacher.name} ({classroom.weekday}): {reason}")
+
+            if schedule_worked_somewhere:
+                capacity_or_ordering += 1
+                category = "capacity_or_ordering"
+            else:
+                no_schedule_match += 1
+                category = "no_schedule_match"
+
+            per_volunteer[str(volunteer)] = {"category": category, "reasons": reasons}
+
+        return {
+            "no_schedule_match": no_schedule_match,
+            "capacity_or_ordering": capacity_or_ordering,
+            "per_volunteer": per_volunteer,
+        }
+
+
 
 
     def assign_partners(self):
@@ -119,6 +176,16 @@ class Scheduler:
     def find_possible_classroom_and_partners_matches(self):
         """Finds the number of possible classrooms each partner group can make and the number of possible partner groups each classroom can have."""
 
+        # Reset counts before recomputing -- these are only meaningful for the
+        # current state of self.incomplete_classrooms, not accumulated history.
+        for group in self.partners:
+            if group.group_number == -1:
+                group.possible_classrooms = 0
+                for member in group.members:
+                    member.possible_classrooms = 0
+        for classroom in self.incomplete_classrooms:
+            classroom.possible_partner_groups = 0
+
         for group in self.partners:
             for classroom in self.incomplete_classrooms:
                 if group.can_make_class(classroom, self.max_size):
@@ -131,6 +198,17 @@ class Scheduler:
         
     def find_possible_classroom_and_volunteer_matches(self):
         """Finds the number of possible classrooms each volunteer can make and the number of possible volunteers each classroom can have."""
+
+        # Reset counts before recomputing -- these are recomputed every round
+        # (board/leaders/default/last_round) and must reflect only the current
+        # state of self.incomplete_classrooms, not totals accumulated across
+        # earlier rounds when more classrooms were still open.
+        for volunteer in self.individuals:
+            if volunteer.group_number == -1:
+                volunteer.possible_classrooms = 0
+        for classroom in self.incomplete_classrooms:
+            classroom.possible_volunteers = 0
+
         for volunteer in self.individuals:
             for classroom in self.incomplete_classrooms:
                 if volunteer.group_number == -1 and volunteer.can_make_class(classroom):

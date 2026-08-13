@@ -59,6 +59,38 @@ This repository has/will have the following files:
 ```
 
 
+## Scheduler Improvements (Aug 2026)
+
+The matching algorithm had a bug where the "most constrained first" sorting
+heuristic (`find_possible_classroom_and_volunteer_matches` /
+`find_possible_classroom_and_partners_matches` in `scheduler.py`) never reset
+its per-volunteer/per-classroom counts between assignment rounds (board →
+leaders → default). By the default round, volunteers and classrooms were being
+ranked against stale counts left over from earlier rounds, when more
+classrooms were still open — actively degrading the one heuristic doing the
+real matching work.
+
+**Changes made:**
+1. Reset `possible_classrooms` / `possible_volunteers` at the start of each
+   matching pass instead of only on `Classroom.unassign_volunteers()`.
+2. The final catch-all assignment round now loops to a fixed point (keeps
+   re-running while it's still making new placements) instead of running once.
+3. Added a diagnostic pass (`Scheduler.diagnose_unassigned`, written to
+   `results/diagnostics.csv`) that classifies every unassigned volunteer as
+   either "no schedule overlap exists" (a data ceiling) or "a compatible
+   classroom existed but they weren't placed" (an algorithm loss) — so future
+   work can tell which one is worth chasing.
+
+**Result:** sort rate on the S26 applicant data (190 volunteers) improved from
+**51% to 80%** (97 → 151 volunteers placed; 30 → 44 groups formed; classrooms
+left understaffed dropped from 16 to 2). See [`improvements/sort-rate-trend.png`](improvements/sort-rate-trend.png).
+
+All 39 remaining unassigned volunteers trace back to zero schedule overlap
+with any classroom (including the 1-hour travel buffer added to every class)
+— none were lost to matching order or a full classroom, so the next gain has
+to come from the data side (the travel-buffer assumption, or broader
+availability collection on the sign-up form), not further algorithm changes.
+
 ## To-do
  
 ### For Fall 2020:

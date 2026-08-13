@@ -6,8 +6,19 @@ from scheduler import Scheduler
 def main():
 
     vsvs_scheduler = Scheduler()
-    partner_errors = vsvs_scheduler.create_assignments()
-    print(partner_errors)
+    results = vsvs_scheduler.create_assignments()
+    print(results["unassigned"])
+
+    diagnostics = results["diagnostics"]
+    print(f"\nUnassigned volunteers: {len(diagnostics['per_volunteer'])}")
+    print(f"  - no schedule match with any classroom: {diagnostics['no_schedule_match']}")
+    print(f"  - schedule worked somewhere but not placed (capacity/ordering): {diagnostics['capacity_or_ordering']}")
+
+    with open('results/diagnostics.csv', 'w', newline='') as diagnostics_csv:
+        csv_writer = csv.writer(diagnostics_csv, delimiter=',')
+        csv_writer.writerow(['Volunteer', 'Category', 'Reasons'])
+        for volunteer, info in diagnostics['per_volunteer'].items():
+            csv_writer.writerow([volunteer, info['category'], ' | '.join(info['reasons'])])
 
     with open('results/assignments.csv', 'w', newline='') as assignments_csv:
         csv_writer = csv.writer(assignments_csv, delimiter=',')
