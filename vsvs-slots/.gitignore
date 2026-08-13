@@ -1,6 +1,8 @@
 # Presentation (personal, not part of the app)
 vsvs_slots_presentation.py
+vsvs_slots_presentation_week2.py
 *.pptx
+images/
 
 # Secrets / local config — never commit credentials
 .env

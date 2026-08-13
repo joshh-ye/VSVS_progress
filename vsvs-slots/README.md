@@ -23,6 +23,35 @@ docker compose up --build
 - Postman: import `postman_collection.json` (registers users, saves tokens
   into collection variables automatically).
 
+## Google sign-in + calendar sync (optional)
+
+The app supports real "Sign in with Google" and a live Google Calendar sync
+(read-only freeBusy, limited to the next 30 days — `GOOGLE_SYNC_DAYS`).
+Without credentials the buttons show a clear "not configured" message and
+email sign-in still works.
+
+Setup (one time):
+1. In [Google Cloud Console](https://console.cloud.google.com/) create a
+   project → "APIs & Services" → enable the **Google Calendar API**.
+2. Configure the OAuth consent screen (External, test users = your accounts).
+3. Create an **OAuth client ID** (type: Web application) with authorized
+   redirect URI `http://localhost:8000/auth/google/callback`.
+4. Put the credentials in `vsvs-slots/.env` (gitignored):
+
+```
+GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=...
+```
+
+5. `docker compose up -d --build` — compose passes them to the backend.
+
+Flow: "Sign in with Google" (pick teacher/volunteer first) → Google consent →
+account is created/linked automatically. Volunteers then get a **Sync Google
+Calendar** button: busy events for the next 30 days are pulled via freeBusy,
+gaps become free windows, and any slot overlapping a busy event shows a
+red conflict note naming the exact busy time (e.g. "busy Tue Sep 1 10:30–12:00").
+Slot times are interpreted in `CALENDAR_TZ` (default America/Chicago).
+
 ## Test accounts
 
 These already exist in the local dev database (seeded while building/testing

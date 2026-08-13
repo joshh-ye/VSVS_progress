@@ -1,33 +1,50 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from datetime import datetime
+
 from ..auth import current_user, require_role
 from ..database import get_db
-from ..models import Availability, Role, Signup, SignupStatus, Slot, User
+from ..models import Availability, BusyBlock, Role, Signup, SignupStatus, Slot, User
 from ..schemas import ReshuffleReport, SlotIn, SlotOut
 from ..services.matching import reshuffle, volunteer_free_for
 
 router = APIRouter(prefix="/slots", tags=["slots"])
 
 
-def slot_out(slot: Slot, viewer: User, avail: list[Availability]) -> SlotOut:
+def slot_out(
+    slot: Slot, viewer: User, avail: list[Availability], busy: list[BusyBlock] = ()
+) -> SlotOut:
     out = SlotOut.model_validate(slot)
     if viewer.role == Role.volunteer:
         out.volunteer_is_free = volunteer_free_for(avail, slot)
         mine = next((s for s in slot.signups if s.volunteer_id == viewer.id), None)
         out.my_status = mine.status if mine else None
+        # Name the calendar events that overlap this slot, so the UI can say
+        # exactly why it conflicts, not just that it does.
+        start = datetime.combine(slot.day, slot.start_time)
+        end = datetime.combine(slot.day, slot.end_time)
+        out.conflicts = [
+            f"busy {b.start:%a %b %-d %H:%M}–{b.end:%H:%M}"
+            for b in busy
+            if b.start < end and b.end > start
+        ]
     return out
+
+
+def _volunteer_context(db: Session, user: User):
+    if user.role != Role.volunteer:
+        return [], []
+    avail = db.query(Availability).filter(Availability.volunteer_id == user.id).all()
+    busy = db.query(BusyBlock).filter(BusyBlock.volunteer_id == user.id).all()
+    return avail, busy
 
 
 @router.get("", response_model=list[SlotOut])
 def list_slots(user: User = Depends(current_user), db: Session = Depends(get_db)):
     slots = db.query(Slot).order_by(Slot.day, Slot.start_time).all()
-    avail = (
-        db.query(Availability).filter(Availability.volunteer_id == user.id).all()
-        if user.role == Role.volunteer
-        else []
-    )
-    return [slot_out(s, user, avail) for s in slots]
+    avail, busy = _volunteer_context(db, user)
+    return [slot_out(s, user, avail, busy) for s in slots]
 
 
 @router.post("", response_model=SlotOut)
@@ -83,8 +100,8 @@ def signup(
     if status == SignupStatus.waitlisted:
         reshuffle(db)
     db.refresh(slot)
-    avail = db.query(Availability).filter(Availability.volunteer_id == user.id).all()
-    return slot_out(slot, user, avail)
+    avail, busy = _volunteer_context(db, user)
+    return slot_out(slot, user, avail, busy)
 
 
 @router.delete("/{slot_id}/signup", status_code=204)

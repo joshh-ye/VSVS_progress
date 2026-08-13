@@ -17,6 +17,12 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql://vsvs:vsvs@db:5432/vsvs
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/auth/google/callback}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CALENDAR_TZ: ${CALENDAR_TZ:-America/Chicago}
+      GOOGLE_SYNC_DAYS: ${GOOGLE_SYNC_DAYS:-30}
     ports:
       - "8000:8000"
     depends_on:

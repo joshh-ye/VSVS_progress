@@ -39,6 +39,13 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role))
+    google_refresh_token: Mapped[str | None] = mapped_column(String(512), default=None)
+    google_access_token: Mapped[str | None] = mapped_column(String(2048), default=None)
+    google_token_expiry: Mapped[datetime | None] = mapped_column(DateTime, default=None)
+
+    @property
+    def google_connected(self) -> bool:
+        return self.google_refresh_token is not None
 
     slots: Mapped[list["Slot"]] = relationship(back_populates="teacher")
     signups: Mapped[list["Signup"]] = relationship(back_populates="volunteer")
@@ -82,6 +89,19 @@ class Signup(Base):
 
     slot: Mapped[Slot] = relationship(back_populates="signups")
     volunteer: Mapped[User] = relationship(back_populates="signups")
+
+
+class BusyBlock(Base):
+    """A window when a volunteer is BUSY, from calendar sync. Used to point
+    out concrete schedule conflicts on slots (free windows alone can't name
+    the conflicting time)."""
+
+    __tablename__ = "busy_blocks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    volunteer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    start: Mapped[datetime] = mapped_column(DateTime)
+    end: Mapped[datetime] = mapped_column(DateTime)
 
 
 class Availability(Base):

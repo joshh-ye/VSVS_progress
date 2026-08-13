@@ -22,6 +22,7 @@ class UserOut(BaseModel):
     name: str
     email: str
     role: Role
+    google_connected: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -64,6 +65,7 @@ class SlotOut(BaseModel):
     signups: list[SignupOut]
     volunteer_is_free: bool | None = None
     my_status: SignupStatus | None = None
+    conflicts: list[str] = []
 
     model_config = {"from_attributes": True}
 

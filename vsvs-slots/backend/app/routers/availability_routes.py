@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 
 from ..auth import require_role
 from ..database import get_db
-from ..models import Availability, AvailabilitySource, Role, User
+from ..models import Availability, AvailabilitySource, BusyBlock, Role, User
 from ..schemas import AvailabilityIn, AvailabilityOut, BusyBlocksIn
+from ..services import google_cal
 
 router = APIRouter(prefix="/availability", tags=["availability"])
 
@@ -55,11 +56,15 @@ def delete_availability(
 def _store_free_windows(
     db: Session, user_id: int, range_start, range_end, busy: list[tuple]
 ):
-    """Invert busy events into free windows and replace prior google rows."""
+    """Invert busy events into free windows and replace prior google rows.
+    Busy blocks are also stored so slots can name concrete conflicts."""
     db.query(Availability).filter(
         Availability.volunteer_id == user_id,
         Availability.source == AvailabilitySource.google,
     ).delete()
+    db.query(BusyBlock).filter(BusyBlock.volunteer_id == user_id).delete()
+    for b_start, b_end in busy:
+        db.add(BusyBlock(volunteer_id=user_id, start=b_start, end=b_end))
     cursor = range_start
     rows = 0
     for b_start, b_end in sorted(busy):
@@ -105,6 +110,38 @@ def google_sync(
         [(b.start, b.end) for b in body.busy],
     )
     return {"free_windows_created": rows}
+
+
+@router.post("/google-live-sync")
+def google_live_sync(
+    user: User = Depends(require_role(Role.volunteer)),
+    db: Session = Depends(get_db),
+):
+    """Pull real busy times from the connected Google account's primary
+    calendar (freeBusy API), limited to the next GOOGLE_SYNC_DAYS days."""
+    if not user.google_refresh_token:
+        raise HTTPException(
+            400, "No Google account connected — sign in with Google first."
+        )
+    if user.google_token_expiry is None or user.google_token_expiry < datetime.utcnow():
+        try:
+            access, expiry = google_cal.refresh_access_token(user.google_refresh_token)
+        except Exception:
+            raise HTTPException(
+                502, "Google token refresh failed — try signing in with Google again."
+            )
+        user.google_access_token, user.google_token_expiry = access, expiry
+        db.commit()
+    try:
+        range_start, range_end, busy = google_cal.fetch_busy(user.google_access_token)
+    except Exception:
+        raise HTTPException(502, "Google Calendar request failed — try again.")
+    rows = _store_free_windows(db, user.id, range_start, range_end, busy)
+    return {
+        "synced_days": google_cal.SYNC_DAYS,
+        "busy_blocks": len(busy),
+        "free_windows_created": rows,
+    }
 
 
 ICS_DT = re.compile(r"^DT(START|END)(?:;[^:]*)?:(\d{8}T\d{6})", re.M)

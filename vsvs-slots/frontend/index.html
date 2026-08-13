@@ -14,7 +14,7 @@
   body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
   header { background: var(--accent); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
   header h1 { font-size: 18px; margin: 0; }
-  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  main { max-width: 1180px; margin: 24px auto; padding: 0 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
@@ -28,6 +28,75 @@
   .badge.busy { background: #fef2f2; color: var(--bad); }
   .badge.wait { background: #fffbeb; color: var(--warn); }
   .muted { color: var(--muted); font-size: 13px; }
+  .conflict { color: var(--bad); font-size: 12.5px; margin: 4px 0 0; }
+  /* availability calendar: dark "This Week" grid, click-and-drag to create
+     windows, saved windows live as blocks on the grid — no separate list. */
+  .calcard { background: #171615; border-radius: 16px; padding: 26px 28px 22px; margin-bottom: 16px;
+    color: #eee9e2; }
+  .caltopbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap;
+    gap: 14px; margin-bottom: 18px; }
+  .caltitle { font-size: 34px; font-weight: 600; letter-spacing: -0.5px; color: #f2ede4; line-height: 1.1; }
+  .calsub { color: #8a8478; font-size: 13.5px; margin-top: 4px; }
+  .calcontrols { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .calviewpill { display: flex; background: #211f1d; border-radius: 9px; padding: 3px; }
+  .calviewpill button { background: transparent; color: #8a8478; border: 0; padding: 6px 14px;
+    font-size: 13px; border-radius: 7px; }
+  .calviewpill button.active { background: #37342f; color: #f2ede4; }
+  .calviewpill button:disabled { cursor: default; opacity: .5; }
+  .calarrow { background: #211f1d; color: #cfc9bd; border: 0; width: 32px; height: 32px; padding: 0;
+    border-radius: 8px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+  .calarrow:hover, .caltoday:hover { background: #37342f; }
+  .caltoday { background: #211f1d; color: #cfc9bd; border: 0; padding: 6px 14px; border-radius: 8px; font-size: 13px; }
+  .calgrid { display: grid; grid-template-columns: 54px repeat(7, 1fr); user-select: none; -webkit-user-select: none; }
+  .calhead { text-align: center; padding: 4px 2px 12px; border-bottom: 1px solid #2c2a27; }
+  .calhead .dow { font-size: 11px; letter-spacing: 1px; color: #756f63; }
+  .calhead .num { font-size: 22px; color: #d8d2c6; margin-top: 2px; }
+  .calhead.today .num { color: #d97a4f; }
+  .caltimecol { display: flex; flex-direction: column; }
+  .caltimelabel { font-size: 11px; color: #6f6a5f; text-align: right; padding: 0 10px; box-sizing: border-box;
+    position: relative; top: -7px; }
+  .calcol { position: relative; cursor: crosshair;
+    background-image: repeating-linear-gradient(to bottom, #29271f 0, #29271f 1px, transparent 1px, transparent 60px); }
+  .calblock { position: absolute; left: 3px; right: 3px; border-radius: 6px; font-size: 10.5px; color: #fff;
+    padding: 3px 6px; box-sizing: border-box; overflow: hidden; line-height: 1.3; }
+  .calblock.draft { background: #5850e0; opacity: .95; cursor: pointer; }
+  .calblock.saved { background: #2f7a6b; cursor: pointer; }
+  .calblock .x { float: right; opacity: 0; }
+  .calblock:hover .x { opacity: .85; }
+  .caldrag { position: absolute; left: 3px; right: 3px; background: rgba(88,80,224,.3);
+    border: 1.5px dashed #7b74f0; border-radius: 6px; pointer-events: none; }
+  .calnowline { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px solid #d9683f; }
+  .calnowline::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px;
+    border-radius: 50%; background: #d9683f; }
+  .calhint { font-size: 12.5px; color: #8a8478; margin: 4px 0 16px; }
+  .calactions { display: flex; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap;
+    color: #cfc9bd; font-size: 13px; }
+  .calactions label { color: #8a8478; }
+  .calactions input[type=number] { width: 56px; background: #211f1d; border: 1px solid #37342f; color: #eee9e2; }
+  .calactions input[type=file] { color: #cfc9bd; font-size: 12px; }
+  .calactions button.ghost { color: #d8d2c6; border-color: #4a4640; }
+  .calactions button.ghost:hover { background: #211f1d; }
+  /* dark auth screen */
+  body.authbg { background: #191817; }
+  .authwrap { min-height: 90vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .logo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; margin-bottom: 18px; }
+  .logo i { display: block; height: 9px; border-radius: 3px; }
+  .authwrap h2 { color: #eee9e2; font-size: 26px; margin: 0 0 6px; }
+  .authwrap .sub { color: #a49e96; font-size: 14px; margin-bottom: 26px; }
+  .authcard { background: #23211f; border-radius: 14px; padding: 26px 28px; width: 400px; max-width: 92vw; }
+  .authcard h3 { color: #eee9e2; margin: 0 0 4px; font-size: 18px; }
+  .authcard .hint { color: #a49e96; font-size: 13px; margin-bottom: 18px; }
+  .oauthbtn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: #2e2b29; color: #eee9e2; border: 1px solid #3a3734; border-radius: 10px;
+    padding: 12px; font-size: 14.5px; cursor: pointer; margin-bottom: 12px; }
+  .oauthbtn:hover { background: #383430; }
+  .rolechoice { display: flex; gap: 14px; color: #a49e96; font-size: 13px; margin-bottom: 16px; align-items: center; }
+  .authdivider { display: flex; align-items: center; gap: 10px; color: #6f6a64; font-size: 12px; margin: 14px 0; }
+  .authdivider::before, .authdivider::after { content: ""; flex: 1; height: 1px; background: #3a3734; }
+  .authcard input, .authcard select { width: 100%; background: #2e2b29; border: 1px solid #3a3734; color: #eee9e2; margin-bottom: 10px; }
+  .authcard label { color: #a49e96; width: 100%; }
+  .authfoot { color: #6f6a64; font-size: 12px; margin-top: 22px; }
+  .autherr { color: #e8896f; font-size: 13px; min-height: 18px; margin-top: 6px; }
   .msg { padding: 10px 14px; border-radius: 8px; background: #eef2ff; margin-bottom: 14px; white-space: pre-wrap; }
   h2 { font-size: 16px; }
   ul.names { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
@@ -84,19 +153,58 @@ function logout() { auth = null; localStorage.removeItem("vsvs_auth"); render();
 
 function loginView() {
   who.innerHTML = "";
+  document.body.classList.add("authbg");
   app.innerHTML = `
-  <div class="card">
-    <h2>Sign in / Register</h2>
-    <div class="row">
-      <label>Name (register only)<input id="name"></label>
-      <label>Email<input id="email" type="email"></label>
-      <label>Password<input id="pw" type="password"></label>
-      <label>Role<select id="role"><option>volunteer</option><option>teacher</option></select></label>
-      <button onclick="doAuth('login')">Log in</button>
-      <button class="ghost" onclick="doAuth('register')">Register</button>
+  <div class="authwrap">
+    <div class="logo">
+      <i style="width:38px;background:#c05b3a"></i>
+      <i style="width:30px;background:#d9b64a"></i>
+      <i style="width:22px;background:#8fae7d"></i>
     </div>
-    <p class="muted" id="err"></p>
+    <h2>Welcome back</h2>
+    <div class="sub">Sign in to your account to continue</div>
+    <div class="authcard">
+      <h3>Sign in</h3>
+      <div class="hint">Choose your preferred sign in method</div>
+      <div class="rolechoice">I am a:
+        <label style="flex-direction:row;gap:5px;align-items:center;width:auto;margin:0"><input type="radio" name="grole" value="volunteer" checked style="width:auto;margin:0"> volunteer</label>
+        <label style="flex-direction:row;gap:5px;align-items:center;width:auto;margin:0"><input type="radio" name="grole" value="teacher" style="width:auto;margin:0"> teacher</label>
+      </div>
+      <button class="oauthbtn" onclick="googleLogin()">
+        <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.1 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7a14.5 14.5 0 0 1 0-9.4l-7.8-6.1a24 24 0 0 0 0 21.6l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.1 0 11.2-2 15-5.5l-7.5-5.8c-2.1 1.4-4.7 2.2-7.5 2.2-6.3 0-11.7-3.9-13.6-9.4l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
+        Sign in with Google
+      </button>
+      <div class="authdivider">or use email</div>
+      <label>Name (register only)<input id="name"></label>
+      <label>Email<input id="email" type="email" placeholder="you@gmail.com"></label>
+      <label>Password<input id="pw" type="password"></label>
+      <div class="row" style="margin-top:6px">
+        <button onclick="doAuth('login')">Log in</button>
+        <button class="ghost" onclick="doAuth('register')">Sign up</button>
+      </div>
+      <div class="autherr" id="err"></div>
+    </div>
+    <div class="authfoot">Signing in with Google lets VSVS Slots read your calendar's busy times (read-only) to flag schedule conflicts.</div>
   </div>`;
+}
+
+window.googleLogin = async () => {
+  const role = document.querySelector("input[name=grole]:checked").value;
+  try {
+    const r = await api(`/auth/google/login?role=${role}`);
+    location.href = r.auth_url;
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+};
+
+async function pickupOAuthToken() {
+  const m = location.hash.match(/token=([^&]+)/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname);
+  auth = { token: m[1], user: null };
+  try {
+    const user = await api("/auth/me");
+    setAuth({ token: m[1], user });
+  } catch (e) { auth = null; }
 }
 
 window.doAuth = async (kind) => {
@@ -107,7 +215,7 @@ window.doAuth = async (kind) => {
     };
     if (kind === "register") {
       body.name = document.getElementById("name").value;
-      body.role = document.getElementById("role").value;
+      body.role = document.querySelector("input[name=grole]:checked").value;
     }
     setAuth(await api("/auth/" + kind, { method: "POST", body: JSON.stringify(body) }));
   } catch (e) { document.getElementById("err").textContent = e.message; }
@@ -127,12 +235,15 @@ function slotCard(s, isTeacher) {
   }
   const freeBadge = !isTeacher && s.volunteer_is_free != null
     ? `<span class="badge ${s.volunteer_is_free ? "free" : "busy"}">${s.volunteer_is_free ? "you're free" : "conflicts with your calendar"}</span>` : "";
+  const conflictNote = !isTeacher && s.conflicts && s.conflicts.length
+    ? `<p class="conflict">⚠ ${s.conflicts.join(" · ")}</p>` : "";
   return `<div class="slot">
     <div>
       <strong>${s.title}</strong> <span class="badge">${seats} seats</span> ${freeBadge}<br>
       <span class="muted">${s.day} · ${s.start_time.slice(0,5)}–${s.end_time.slice(0,5)} · ${s.location || "no location"} · ${s.teacher.name}</span>
       ${confirmed.length ? `<ul class="names">${confirmed.map(n=>`<li>${n}</li>`).join("")}</ul>` : ""}
       ${waitlist.length ? `<p class="muted">Waitlist: ${waitlist.join(", ")}</p>` : ""}
+      ${conflictNote}
     </div>
     <div>${action}</div>
   </div>`;
@@ -140,6 +251,7 @@ function slotCard(s, isTeacher) {
 
 async function render() {
   if (!auth) return loginView();
+  document.body.classList.remove("authbg");
   who.innerHTML = `${auth.user.name} (${auth.user.role}) <button class="ghost" style="color:#fff;border-color:#fff" onclick="logout()">Log out</button>`;
   window.logout = logout;
   let slots;
@@ -161,25 +273,237 @@ async function render() {
     <div class="card"><h2>All slots</h2><button class="ghost" onclick="reshuffle()">Run reshuffle</button>
       ${slots.map(s => slotCard(s, true)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
   } else {
-    html += `<div class="card"><h2>My availability</h2>
-      <div class="row">
-        <label>Free from<input id="a_start" type="datetime-local"></label>
-        <label>until<input id="a_end" type="datetime-local"></label>
-        <button onclick="addAvail()">Add free window</button>
-        <label>Or sync a calendar export (.ics)<input id="ics" type="file" accept=".ics"></label>
-        <button class="ghost" onclick="uploadIcs()">Sync calendar</button>
+    html += `<div class="calcard">
+      <div class="caltopbar">
+        <div>
+          <div class="caltitle" id="calTitle">This Week</div>
+          <div class="calsub" id="calWeekLabel"></div>
+        </div>
+        <div class="calcontrols">
+          <div class="calviewpill">
+            <button class="active">Week</button>
+            <button disabled title="Only week view is available">Day</button>
+            <button disabled title="Only week view is available">Month</button>
+          </div>
+          <button class="calarrow" onclick="calShiftWeek(-1)">&lsaquo;</button>
+          <button class="caltoday" onclick="calGoToday()">Today</button>
+          <button class="calarrow" onclick="calShiftWeek(1)">&rsaquo;</button>
+        </div>
       </div>
-      <div id="availList" class="muted" style="margin-top:8px"></div></div>
-      <div class="card"><h2>Open slots</h2>${slots.map(s => slotCard(s, false)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
+      <p class="calhint">Click and drag on a day to mark yourself free. Click a green block to remove a saved window; click an indigo one to remove a draft.</p>
+      <div id="calGrid"></div>
+      <div class="calactions">
+        <button id="calSaveBtn" onclick="calSaveDrafts()" disabled>Save 0 selected windows</button>
+        <button class="ghost" onclick="calClearDrafts()">Clear selection</button>
+        <label style="flex-direction:row;gap:6px;align-items:center;width:auto">
+          <input type="checkbox" id="calRepeat" checked style="width:auto">
+          repeat weekly for
+        </label>
+        <input id="calRepeatWeeks" type="number" min="1" max="26" value="12">
+        <span>weeks (whole semester)</span>
+        <span style="flex:1"></span>
+        <label>Or sync a calendar export (.ics)<input id="ics" type="file" accept=".ics"></label>
+        <button class="ghost" onclick="uploadIcs()">Sync .ics</button>
+        <button class="ghost" onclick="googleSync()">${auth.user.google_connected ? "Sync Google Calendar" : "Sync Google Calendar (connect first)"}</button>
+      </div>
+    </div>
+    <div class="card"><h2>Open slots</h2>${slots.map(s => slotCard(s, false)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
   }
   app.innerHTML = html;
   if (!isTeacher) {
     const av = await api("/availability");
-    document.getElementById("availList").innerHTML = av.length
-      ? av.map(a => `${a.start.replace("T", " ")} → ${a.end.replace("T", " ")} (${a.source}) <button class="ghost" onclick="delAvail(${a.id})">✕</button>`).join("<br>")
-      : "No availability yet — add windows or sync your calendar.";
+    calRender(av);
   }
 }
+
+// ---------------------------------------------------------------------
+// Availability calendar: click-and-drag week grid instead of raw
+// datetime inputs. Draft blocks live in module state (calDrafts) so they
+// survive the innerHTML re-render that every action in this app triggers.
+// ---------------------------------------------------------------------
+const CAL_START_HOUR = 7, CAL_END_HOUR = 21, CAL_PX_PER_HOUR = 60;
+let calWeekStart = startOfWeek(new Date());
+let calDrafts = []; // {dayIdx, startMin, endMin} startMin/endMin are minutes since midnight
+let calDragging = null;
+
+function startOfWeek(d) {
+  const x = new Date(d);
+  const dow = (x.getDay() + 6) % 7; // Monday = 0
+  x.setDate(x.getDate() - dow);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+function calDayDate(dayIdx) {
+  const d = new Date(calWeekStart);
+  d.setDate(d.getDate() + dayIdx);
+  return d;
+}
+function calFmtDate(d) { return d.toISOString().slice(0, 10); }
+function calFmtLabel(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  const ampm = h < 12 ? "AM" : "PM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return m === 0 ? `${h12} ${ampm}` : `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+}
+function calYToMin(y) {
+  const raw = CAL_START_HOUR * 60 + (y / CAL_PX_PER_HOUR) * 60;
+  return Math.max(CAL_START_HOUR * 60, Math.min(CAL_END_HOUR * 60, Math.round(raw / 15) * 15));
+}
+function calMinToY(min) { return ((min - CAL_START_HOUR * 60) / 60) * CAL_PX_PER_HOUR; }
+function calIsSameDay(a, b) { return a.toDateString() === b.toDateString(); }
+
+window.calShiftWeek = (delta) => {
+  calWeekStart.setDate(calWeekStart.getDate() + delta * 7);
+  calRender(calLastAvail);
+};
+window.calGoToday = () => {
+  calWeekStart = startOfWeek(new Date());
+  calRender(calLastAvail);
+};
+
+let calLastAvail = [];
+
+function calRender(av) {
+  calLastAvail = av || calLastAvail;
+  const grid = document.getElementById("calGrid");
+  const titleEl = document.getElementById("calTitle");
+  const label = document.getElementById("calWeekLabel");
+  if (!grid || !label) return;
+
+  const today = new Date();
+  const thisWeekStart = startOfWeek(today);
+  const weekDiff = Math.round((calWeekStart - thisWeekStart) / (7 * 86400000));
+  titleEl.textContent = weekDiff === 0 ? "This Week" : weekDiff === 1 ? "Next Week" : weekDiff === -1 ? "Last Week" : "Week Of";
+
+  const weekEnd = calDayDate(6);
+  label.textContent = `${calWeekStart.toLocaleDateString(undefined, {month:"short",day:"numeric"})} – ${weekEnd.toLocaleDateString(undefined, {month:"short",day:"numeric",year:"numeric"})}`;
+
+  const hourCount = CAL_END_HOUR - CAL_START_HOUR;
+  const gridHeight = hourCount * CAL_PX_PER_HOUR;
+  const dayNames = ["MON","TUE","WED","THU","FRI","SAT","SUN"];
+
+  let timeLabels = "";
+  for (let h = CAL_START_HOUR; h <= CAL_END_HOUR; h++) {
+    timeLabels += `<div class="caltimelabel" style="height:${h === CAL_END_HOUR ? 0 : CAL_PX_PER_HOUR}px">${calFmtLabel(h*60)}</div>`;
+  }
+
+  grid.innerHTML = `<div class="calgrid">
+    <div class="calhead"></div>
+    ${Array(7).fill(0).map((_,d)=>{
+      const date = calDayDate(d);
+      const isToday = calIsSameDay(date, today);
+      return `<div class="calhead${isToday ? " today" : ""}"><div class="dow">${dayNames[d]}</div><div class="num">${date.getDate()}</div></div>`;
+    }).join("")}
+    <div class="caltimecol">${timeLabels}</div>
+    ${Array(7).fill(0).map((_,d)=>`<div class="calcol" id="calcol-${d}" style="height:${gridHeight}px" data-day="${d}"></div>`).join("")}
+  </div>`;
+
+  for (let d = 0; d < 7; d++) {
+    const col = document.getElementById(`calcol-${d}`);
+    const date = calDayDate(d), dateStr = calFmtDate(date);
+    const savedBlocks = (calLastAvail || []).filter(a => a.start.slice(0, 10) === dateStr).map(a => {
+      const s = new Date(a.start), e = new Date(a.end);
+      return { id: a.id, startMin: s.getHours()*60 + s.getMinutes(), endMin: e.getHours()*60 + e.getMinutes() };
+    });
+    for (const b of savedBlocks) {
+      const top = calMinToY(Math.max(b.startMin, CAL_START_HOUR*60));
+      const h = calMinToY(Math.min(b.endMin, CAL_END_HOUR*60)) - top;
+      if (h <= 0) continue;
+      const el = document.createElement("div");
+      el.className = "calblock saved";
+      el.style.top = top + "px"; el.style.height = h + "px";
+      el.title = "Click to remove this free window";
+      el.innerHTML = `<span class="x">✕</span>${calFmtLabel(b.startMin)}–${calFmtLabel(b.endMin)}`;
+      el.onclick = async (ev) => { ev.stopPropagation(); await delAvail(b.id); };
+      col.appendChild(el);
+    }
+    calDrafts.filter(b => b.dayIdx === d).forEach((b) => {
+      const top = calMinToY(b.startMin), h = calMinToY(b.endMin) - top;
+      const el = document.createElement("div");
+      el.className = "calblock draft";
+      el.style.top = top + "px"; el.style.height = h + "px";
+      el.title = "Click to remove";
+      el.innerHTML = `<span class="x">✕</span>${calFmtLabel(b.startMin)}–${calFmtLabel(b.endMin)}`;
+      el.onclick = (ev) => { ev.stopPropagation(); calDrafts = calDrafts.filter(x => x !== b); calRender(); };
+      col.appendChild(el);
+    });
+    if (calIsSameDay(date, today)) {
+      const nowMin = today.getHours() * 60 + today.getMinutes();
+      if (nowMin >= CAL_START_HOUR * 60 && nowMin <= CAL_END_HOUR * 60) {
+        const line = document.createElement("div");
+        line.className = "calnowline";
+        line.style.top = calMinToY(nowMin) + "px";
+        col.appendChild(line);
+      }
+    }
+    col.addEventListener("mousedown", (ev) => {
+      if (ev.target !== col) return; // don't start a new drag from a click on an existing block
+      const rect = col.getBoundingClientRect();
+      const startMin = calYToMin(ev.clientY - rect.top);
+      calDragging = { dayIdx: d, col, startMin, previewEl: null };
+      const preview = document.createElement("div");
+      preview.className = "caldrag";
+      col.appendChild(preview);
+      calDragging.previewEl = preview;
+    });
+  }
+
+  const saveBtn = document.getElementById("calSaveBtn");
+  if (saveBtn) saveBtn.textContent = `Save ${calDrafts.length} selected window${calDrafts.length === 1 ? "" : "s"}`;
+  if (saveBtn) saveBtn.disabled = calDrafts.length === 0;
+}
+
+document.addEventListener("mousemove", (ev) => {
+  if (!calDragging) return;
+  const rect = calDragging.col.getBoundingClientRect();
+  const curMin = calYToMin(ev.clientY - rect.top);
+  const top = Math.min(calDragging.startMin, curMin);
+  const bottom = Math.max(calDragging.startMin, curMin);
+  calDragging.previewEl.style.top = calMinToY(top) + "px";
+  calDragging.previewEl.style.height = Math.max(4, calMinToY(bottom) - calMinToY(top)) + "px";
+});
+document.addEventListener("mouseup", (ev) => {
+  if (!calDragging) return;
+  const rect = calDragging.col.getBoundingClientRect();
+  const curMin = calYToMin(ev.clientY - rect.top);
+  const startMin = Math.min(calDragging.startMin, curMin);
+  const endMin = Math.max(calDragging.startMin, curMin);
+  const dayIdx = calDragging.dayIdx;
+  calDragging.previewEl.remove();
+  calDragging = null;
+  if (endMin - startMin >= 15) {
+    calDrafts.push({ dayIdx, startMin, endMin });
+    calRender();
+  }
+});
+
+window.calRemoveDraft = (dayIdx, i) => {
+  const forDay = calDrafts.filter(b => b.dayIdx === dayIdx);
+  calDrafts = calDrafts.filter(b => b !== forDay[i]);
+  calRender();
+};
+window.calClearDrafts = () => { calDrafts = []; calRender(); };
+
+window.calSaveDrafts = async () => {
+  const repeat = document.getElementById("calRepeat").checked;
+  const weeks = repeat ? Math.max(1, Math.min(26, +document.getElementById("calRepeatWeeks").value || 1)) : 1;
+  const jobs = [];
+  for (const b of calDrafts) {
+    for (let w = 0; w < weeks; w++) {
+      const date = calDayDate(b.dayIdx);
+      date.setDate(date.getDate() + w * 7);
+      const dateStr = calFmtDate(date);
+      const toIso = (min) => `${dateStr}T${String(Math.floor(min/60)).padStart(2,"0")}:${String(min%60).padStart(2,"0")}:00`;
+      jobs.push(api("/availability", { method: "POST", body: JSON.stringify({ start: toIso(b.startMin), end: toIso(b.endMin) }) }));
+    }
+  }
+  try {
+    await Promise.all(jobs);
+    flash = `Saved ${calDrafts.length} window${calDrafts.length === 1 ? "" : "s"}${weeks > 1 ? ` × ${weeks} weeks = ${jobs.length} total` : ""}.`;
+    calDrafts = [];
+  } catch (e) { flash = "Error saving availability: " + e.message; }
+  render();
+};
 
 window.createSlot = async () => {
   try {
@@ -223,6 +547,18 @@ window.uploadIcs = async () => {
   flash = r.ok ? `Synced: ${body.events_parsed} events → ${body.free_windows_created} free windows` : "Error: " + errorText(body, r.statusText);
   render();
 };
+window.googleSync = async () => {
+  if (!auth.user.google_connected) {
+    flash = "No Google account connected — log out and use \"Sign in with Google\" first.";
+    return render();
+  }
+  try {
+    const r = await api("/availability/google-live-sync", { method: "POST" });
+    flash = `Google Calendar synced (next ${r.synced_days} days): ${r.busy_blocks} busy events → ${r.free_windows_created} free windows. Conflicting slots are flagged below.`;
+  } catch (e) { flash = "Error: " + e.message; }
+  render();
+};
+
 window.reshuffle = async () => {
   const rep = await api("/slots/reshuffle", { method: "POST" });
   flash = `Reshuffle done. Placed ${rep.placed_total}.` +
@@ -232,7 +568,7 @@ window.reshuffle = async () => {
   render();
 };
 
-render();
+pickupOAuthToken().then(render);
 </script>
 </body>
 </html>
