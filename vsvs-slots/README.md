@@ -19,12 +19,20 @@ cd vsvs-slots
 docker compose up --build
 ```
 
+No `.env` file is required — every setting has a working local default (see
+[Configuration](#configuration-env-vars-all-optional) below). `.env` is only
+needed for optional live Google Calendar sign-in.
+
 | Who | URL |
 |---|---|
 | Students | http://localhost:3000 |
 | Teachers | http://localhost:3000/teacher.html |
 | Control (VSVS admin) | http://localhost:3000/control.html |
 | API docs | http://localhost:8000/docs |
+
+If `localhost:3000` doesn't load in your browser (some machines fail to
+resolve `localhost` due to VPN/DNS settings) use **http://127.0.0.1:3000**
+instead — same app, just the raw IP.
 
 The first start creates the control account and seeds demo data into an empty
 database (teachers, ~50 class sections over the next six weeks, students with
