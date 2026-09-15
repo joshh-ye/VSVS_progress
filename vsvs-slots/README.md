@@ -1,15 +1,16 @@
-# VSVS Slots
+# VSVS Volunteer Scheduling
 
-Slot-based scheduling app replacing the batch spreadsheet sorter. Teachers
-publish calendar slots; volunteers sign up against their real availability;
-a waitlist plus an automatic reshuffle engine keeps fill rate maximal.
+Scheduling site for Vanderbilt Student Volunteers for Science. Teachers
+publish class sections that need volunteers; students import their calendar,
+confirm when they're free, and sign up; a matching engine assigns each student
+a seat and keeps the fill rate maximal; VSVS control sees the whole program,
+picks team leaders, and authorizes teachers.
 
 ## Stack
 
 - **Backend:** FastAPI + SQLAlchemy + PostgreSQL (`backend/`)
-- **Frontend:** static single-page app served by nginx (`frontend/`)
-- **Local orchestration:** Docker Compose. Cloud deploy comes later; nothing
-  here assumes localhost beyond the compose file and the frontend's API URL.
+- **Frontend:** static pages served by nginx (`frontend/`) — no build step
+- **Local orchestration:** Docker Compose. Cloud deployment comes later.
 
 ## Run it
 
@@ -18,92 +19,142 @@ cd vsvs-slots
 docker compose up --build
 ```
 
-- Frontend: http://localhost:3000
-- API + interactive docs: http://localhost:8000/docs
-- Postman: import `postman_collection.json` (registers users, saves tokens
-  into collection variables automatically).
+| Who | URL |
+|---|---|
+| Students | http://localhost:3000 |
+| Teachers | http://localhost:3000/teacher.html |
+| Control (VSVS admin) | http://localhost:3000/control.html |
+| API docs | http://localhost:8000/docs |
 
-## Google sign-in + calendar sync (optional)
+The first start creates the control account and seeds demo data into an empty
+database (teachers, ~50 class sections over the next six weeks, students with
+imported calendars, sign-ups, matching results, team leaders). To start over:
+`docker compose down -v && docker compose up --build`.
 
-The app supports real "Sign in with Google" and a live Google Calendar sync
-(read-only freeBusy, limited to the next 30 days — `GOOGLE_SYNC_DAYS`).
-Without credentials the buttons show a clear "not configured" message and
-email sign-in still works.
+## Demo accounts
 
-Setup (one time):
-1. In [Google Cloud Console](https://console.cloud.google.com/) create a
-   project → "APIs & Services" → enable the **Google Calendar API**.
-2. Configure the OAuth consent screen (External, test users = your accounts).
-3. Create an **OAuth client ID** (type: Web application) with authorized
-   redirect URI `http://localhost:8000/auth/google/callback`.
-4. Put the credentials in `vsvs-slots/.env` (gitignored):
+All local-only dummy accounts. Password for every demo student and teacher is
+`vsvs1234`.
+
+| Role | Email | Password | Notes |
+|---|---|---|---|
+| Control | `control@vsvs.org` | `control1234` | set via `CONTROL_EMAIL` / `CONTROL_PASSWORD` |
+| Student (fresh) | `demo.student@vanderbilt.edu` | `vsvs1234` | nothing imported yet — start the onboarding here |
+| Student (assigned) | `joshua.ye@vanderbilt.edu` | `vsvs1234` | calendar imported, assigned, team leader |
+| Students | `jane.doe@`, `alex.smith@`, `maya.chen@`, … `@vanderbilt.edu` | `vsvs1234` | 14 seeded students |
+| Teacher | `asmith@jeffersonms.org` | `vsvs1234` | Jefferson Middle School |
+| Teacher | `dgarcia@lincolnes.org` | `vsvs1234` | Lincoln Elementary |
+| Teacher (not activated) | `ppatel@hillsboro.org` | passcode `TEACH-2026` | activate at the teacher site |
+
+A sample calendar export for the student demo is in `demo/sample-calendar.ics`
+(recurring classes, a lab, a job shift, an all-day trip; Aug–Dec 2026).
+
+## The two demos
+
+**Student:** open http://localhost:3000 → *Create an account* (must be
+`@vanderbilt.edu`) → *Import your calendar* → upload `demo/sample-calendar.ics`
+→ *Review availability* (week view: green free, red busy, VSVS visits on top;
+*Edit availability* to drag-fix mistakes) → *Confirm availability* →
+month calendar of opportunities → *Sign up* → *My Schedule* shows the
+assignment and team leader.
+
+**Control:** open http://localhost:3000/control.html → log in as control →
+summary tiles + every section grouped by school and date, with filters →
+click a section for names, emails, team leader picker, manual assign/remove
+and the waitlist → *Students* tab (calendar/confirmation status, who's willing
+to lead) → *Teachers* tab (issue/reset passcodes) → *Matching* tab (run it and
+read who moved, who was promoted, who is still waiting).
+
+## How it works
+
+**Accounts.** Students self-register with a Vanderbilt email
+(`ALLOWED_EMAIL_DOMAINS`, see `backend/app/validation.py`) and may tick
+*willing to be a team leader*. Teachers can only activate an account with a
+passcode issued by control (`/auth/teacher/register` checks it server-side).
+There is one control account, created from env vars. No public role selector.
+
+**Class sections** (`ClassSection`): school, section name, teacher, date,
+time, capacity, location, and one `team_leader_id` chosen by control from the
+students assigned to it. Sign-ups (`Signup`) are `assigned` or `waitlisted`;
+`locked` + `assigned_by` mark manual placements by control, which the
+matching engine never moves.
+
+**Calendar → availability.** A `.ics` upload (recurring events, time zones and
+all-day events handled by `services/ics.py`) or a live Google Calendar sync
+stores busy blocks and inverts them into free windows between 7 AM and 9 PM
+for the program window. Students must click *Confirm availability*; any
+re-import or manual edit clears the confirmation.
+
+**Matching** (`services/matching.py`): bipartite matching with capacities
+(max-flow via augmenting paths). Every sign-up is a request; each student gets
+one seat. When a section is full, an assigned student who is free for another
+open section can be moved along a chain so the waitlisted student fits.
+Runs on every sign-up, cancellation, section deletion, control removal, or on
+demand from the control dashboard, which shows the resulting moves.
+
+**Privacy.** Student API responses contain counts, their own status and the
+team leader's name only. Names and emails appear in the control and teacher
+views.
+
+## Google Calendar (optional)
+
+Without credentials the *Connect Google Calendar* button explains it isn't set
+up and students use a `.ics` file. To enable it:
+
+1. In Google Cloud Console create a project, enable the **Google Calendar
+   API**, configure the OAuth consent screen (test users = your accounts).
+2. Create an **OAuth client ID** (Web application) with redirect URI
+   `http://localhost:8000/auth/google/callback`.
+3. Put the credentials in `vsvs-slots/.env` (gitignored):
 
 ```
 GOOGLE_CLIENT_ID=...apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=...
 ```
 
-5. `docker compose up -d --build` — compose passes them to the backend.
+A logged-in student clicks *Connect Google Calendar*, consents, and busy times
+for the next `GOOGLE_SYNC_DAYS` (default 60) are pulled via the free/busy API.
 
-Flow: "Sign in with Google" (pick teacher/volunteer first) → Google consent →
-account is created/linked automatically. Volunteers then get a **Sync Google
-Calendar** button: busy events for the next 30 days are pulled via freeBusy,
-gaps become free windows, and any slot overlapping a busy event shows a
-red conflict note naming the exact busy time (e.g. "busy Tue Sep 1 10:30–12:00").
-Slot times are interpreted in `CALENDAR_TZ` (default America/Chicago).
+## Configuration (env vars, all optional)
 
-## Test accounts
-
-These already exist in the local dev database (seeded while building/testing
-this app). They're dummy accounts against a local-only Postgres container —
-not real people, not usable outside your machine — so it's fine to keep them
-here for quick demos. If you wiped the DB (`docker compose down -v`), just
-re-register with the same emails to recreate them.
-
-| Role | Email | Password |
+| Var | Default | Purpose |
 |---|---|---|
-| Teacher | `t@x.com` | `pass1234` |
-| Volunteer | `a@x.com` | `pass1234` |
-| Volunteer | `b@x.com` | `pass1234` |
-
-## How it works
-
-**Teacher side** — register with role `teacher`, create slots (title, date,
-time window, capacity, location), delete slots, and trigger a reshuffle.
-
-**Volunteer side** — register with role `volunteer`, then either:
-- add free windows manually,
-- upload a `.ics` calendar export (events are treated as busy; the gaps
-  become free windows), or
-- POST busy blocks to `/availability/google-sync` — the local stand-in for
-  Google's freeBusy API. Real OAuth-based Google Calendar sync is a cloud-phase
-  item; the data model and endpoint contract are already what it will need.
-
-Each slot shows a **"you're free" / "conflicts with your calendar"** flag
-computed from those windows. Signing up on an open slot confirms instantly;
-a full slot puts you on the **waitlist** and immediately triggers a reshuffle.
-
-**Reshuffle engine** (`backend/app/services/matching.py`): placement is
-solved as bipartite matching with capacities (max-flow via augmenting
-paths), not a greedy pass. If a slot is full but one of its confirmed
-volunteers fits another open slot, the engine relocates them — recursively,
-along whole chains — to seat the waitlisted person. Current assignments seed
-the matching, so people are only moved when the move places someone who was
-otherwise stuck. Cancelling a confirmed seat also triggers a reshuffle so
-the waitlist backfills automatically.
+| `ALLOWED_EMAIL_DOMAINS` | `vanderbilt.edu` | comma-separated student email domains |
+| `CONTROL_EMAIL` / `CONTROL_PASSWORD` | `control@vsvs.org` / `control1234` | the control account |
+| `SEED_DEMO` | `1` | seed demo data into an empty database |
+| `PROGRAM_DAYS` | `120` | how far ahead calendar imports are considered |
+| `DAY_START_HOUR` / `DAY_END_HOUR` | `7` / `21` | daily window that can be "available" |
+| `CALENDAR_TZ` | `America/Chicago` | time zone section times are entered in |
+| `APP_SECRET` | `local-dev-secret` | token signing secret |
 
 ## API summary
 
 | Method | Path | Who |
 |---|---|---|
-| POST | /auth/register, /auth/login | anyone |
-| GET/POST | /slots | any / teacher |
-| DELETE | /slots/{id} | owning teacher |
-| POST/DELETE | /slots/{id}/signup | volunteer |
-| POST | /slots/reshuffle | teacher |
-| GET/POST/DELETE | /availability | volunteer |
-| POST | /availability/google-sync | volunteer |
-| POST | /availability/ics-upload | volunteer |
+| POST | /auth/register, /auth/login | anyone (register = students only) |
+| POST | /auth/teacher/register | teacher with passcode |
+| GET | /auth/google/connect, /auth/google/callback | student |
+| GET | /me/summary · PATCH /me/preferences | student |
+| GET | /sections | any signed-in user |
+| GET | /sections/mine · POST /sections · DELETE /sections/{id} | teacher |
+| POST/DELETE | /sections/{id}/signup | student |
+| GET | /availability, /availability/summary | student |
+| POST | /availability, /availability/busy, /availability/confirm | student |
+| DELETE | /availability/{id}, /availability/busy/{id} | student |
+| POST | /availability/ics-upload, /availability/google-live-sync, /availability/google-sync | student |
+| GET | /control/summary, /control/sections, /control/students, /control/leader-volunteers | control |
+| POST | /control/matching/run | control |
+| PUT | /control/sections/{id}/team-leader | control |
+| POST/DELETE | /control/sections/{id}/assign[/{student_id}] | control |
+| GET/POST | /control/teachers · POST /control/teachers/{id}/reset, /toggle | control |
 
-Auth is a signed bearer token (`Authorization: Bearer <token>`), returned by
-register/login. Local-dev grade — swap for proper JWT/OAuth in the cloud phase.
+Auth is a signed bearer token returned by login. Local-dev grade — swap for
+proper JWT/OAuth in the cloud phase. `postman_collection.json` covers all of
+the above and stores tokens in collection variables.
+
+## Schema upgrades
+
+`backend/app/migrate.py` runs on startup and idempotently upgrades a database
+from the previous "slots" schema (renames the volunteer role to student, adds
+the new columns, drops the legacy `slots`/`signups` tables which only ever held
+local demo data). Fresh databases are created by SQLAlchemy `create_all`.

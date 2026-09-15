@@ -29,3 +29,6 @@ pgdata/
 .DS_Store
 .idea/
 .vscode/
+
+# The demo calendar is sample data, not a real export — keep it.
+!demo/sample-calendar.ics

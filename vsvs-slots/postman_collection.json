@@ -1,138 +1,842 @@
 {
   "info": {
-    "name": "VSVS Slots (local)",
+    "name": "VSVS Volunteer Scheduling",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base", "value": "http://localhost:8000" },
-    { "key": "teacherToken", "value": "" },
-    { "key": "volunteerToken", "value": "" }
+    {
+      "key": "base",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "student_token",
+      "value": ""
+    },
+    {
+      "key": "control_token",
+      "value": ""
+    },
+    {
+      "key": "teacher_token",
+      "value": ""
+    }
   ],
   "item": [
     {
       "name": "Auth",
       "item": [
         {
-          "name": "Register teacher",
+          "name": "Register student",
           "request": {
             "method": "POST",
-            "url": "{{base}}/auth/register",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Ms. Rivera\",\n  \"email\": \"rivera@example.com\",\n  \"password\": \"pass1234\",\n  \"role\": \"teacher\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/auth/register",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Student\",\n  \"email\": \"postman.student@vanderbilt.edu\",\n  \"password\": \"password1\",\n  \"confirm_password\": \"password1\",\n  \"willing_to_be_team_leader\": true\n}"
+            }
           },
-          "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('teacherToken', pm.response.json().token);"] } }]
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var j = pm.response.json(); if (j.token) pm.collectionVariables.set('student_token', j.token);"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "Register volunteer",
+          "name": "Login student",
           "request": {
             "method": "POST",
-            "url": "{{base}}/auth/register",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Alex Kim\",\n  \"email\": \"alex@example.com\",\n  \"password\": \"pass1234\",\n  \"role\": \"volunteer\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/auth/login",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"postman.student@vanderbilt.edu\",\n  \"password\": \"password1\"\n}"
+            }
           },
-          "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('volunteerToken', pm.response.json().token);"] } }]
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var j = pm.response.json(); if (j.token) pm.collectionVariables.set('student_token', j.token);"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "Login",
+          "name": "Login control",
           "request": {
             "method": "POST",
-            "url": "{{base}}/auth/login",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"alex@example.com\",\n  \"password\": \"pass1234\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/auth/login",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"control@vsvs.org\",\n  \"password\": \"control1234\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var j = pm.response.json(); if (j.token) pm.collectionVariables.set('control_token', j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login teacher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/auth/login",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"asmith@jeffersonms.org\",\n  \"password\": \"vsvs1234\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var j = pm.response.json(); if (j.token) pm.collectionVariables.set('teacher_token', j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate teacher with passcode",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/auth/teacher/register",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "auth",
+                "teacher",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ms. Priya Patel\",\n  \"email\": \"ppatel@hillsboro.org\",\n  \"password\": \"password1\",\n  \"confirm_password\": \"password1\",\n  \"passcode\": \"TEACH-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var j = pm.response.json(); if (j.token) pm.collectionVariables.set('teacher_token', j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/auth/me",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "Slots",
+      "name": "Student",
       "item": [
         {
-          "name": "Create slot (teacher)",
-          "request": {
-            "method": "POST",
-            "url": "{{base}}/slots",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{teacherToken}}" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"title\": \"5th grade science\",\n  \"location\": \"Room 12\",\n  \"day\": \"2026-09-01\",\n  \"start_time\": \"10:00\",\n  \"end_time\": \"11:00\",\n  \"capacity\": 2,\n  \"min_size\": 1\n}" }
-          }
-        },
-        {
-          "name": "List slots",
+          "name": "Dashboard summary",
           "request": {
             "method": "GET",
-            "url": "{{base}}/slots",
-            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/me/summary",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "me",
+                "summary"
+              ]
+            }
           }
         },
         {
-          "name": "Sign up (volunteer)",
+          "name": "List sections (student view)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/sections",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "sections"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sign up for section 1",
           "request": {
             "method": "POST",
-            "url": "{{base}}/slots/1/signup",
-            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/sections/1/signup",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "sections",
+                "1",
+                "signup"
+              ]
+            }
           }
         },
         {
-          "name": "Cancel signup",
+          "name": "Cancel sign-up",
           "request": {
             "method": "DELETE",
-            "url": "{{base}}/slots/1/signup",
-            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/sections/1/signup",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "sections",
+                "1",
+                "signup"
+              ]
+            }
           }
         },
         {
-          "name": "Reshuffle (teacher)",
+          "name": "Availability summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/availability/summary",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "availability",
+                "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark free window",
           "request": {
             "method": "POST",
-            "url": "{{base}}/slots/reshuffle",
-            "header": [{ "key": "Authorization", "value": "Bearer {{teacherToken}}" }]
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/availability",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "availability"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"2026-09-29T09:00:00\",\n  \"end\": \"2026-09-29T12:00:00\"\n}"
+            }
           }
         },
         {
-          "name": "Delete slot (teacher)",
+          "name": "Mark busy window",
           "request": {
-            "method": "DELETE",
-            "url": "{{base}}/slots/1",
-            "header": [{ "key": "Authorization", "value": "Bearer {{teacherToken}}" }]
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/availability/busy",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "availability",
+                "busy"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"2026-09-29T10:00:00\",\n  \"end\": \"2026-09-29T11:00:00\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Sync busy blocks (programmatic)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/availability/google-sync",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "availability",
+                "google-sync"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"range_start\": \"2026-09-15T00:00:00\",\n  \"range_end\": \"2026-12-15T00:00:00\",\n  \"busy\": [\n    {\n      \"start\": \"2026-09-22T10:00:00\",\n      \"end\": \"2026-09-22T11:00:00\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Confirm availability",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{student_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/availability/confirm",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "availability",
+                "confirm"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "Availability",
+      "name": "Teacher",
       "item": [
         {
-          "name": "List my availability",
+          "name": "My sections",
           "request": {
             "method": "GET",
-            "url": "{{base}}/availability",
-            "header": [{ "key": "Authorization", "value": "Bearer {{volunteerToken}}" }]
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{teacher_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/sections/mine",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "sections",
+                "mine"
+              ]
+            }
           }
         },
         {
-          "name": "Add free window",
+          "name": "Create section",
           "request": {
             "method": "POST",
-            "url": "{{base}}/availability",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{volunteerToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{teacher_token}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"start\": \"2026-09-01T09:00:00\",\n  \"end\": \"2026-09-01T12:00:00\"\n}" }
+            "url": {
+              "raw": "{{base}}/sections",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "sections"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"school\": \"Jefferson Middle School\",\n  \"name\": \"8th Grade Physics \\u2014 Section 1\",\n  \"location\": \"Room 300\",\n  \"day\": \"2026-10-06\",\n  \"start_time\": \"13:00\",\n  \"end_time\": \"14:00\",\n  \"capacity\": 4\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Control",
+      "item": [
+        {
+          "name": "Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/summary",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "summary"
+              ]
+            }
           }
         },
         {
-          "name": "Google-style busy sync",
+          "name": "All sections with rosters",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/sections",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "sections"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Students",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/students",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "students"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Run matching",
           "request": {
             "method": "POST",
-            "url": "{{base}}/availability/google-sync",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{volunteerToken}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\n  \"range_start\": \"2026-09-01T07:00:00\",\n  \"range_end\": \"2026-09-01T20:00:00\",\n  \"busy\": [\n    { \"start\": \"2026-09-01T12:00:00\", \"end\": \"2026-09-01T14:00:00\" }\n  ]\n}" }
+            "url": {
+              "raw": "{{base}}/control/matching/run",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "matching",
+                "run"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Set team leader",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/sections/1/team-leader",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "sections",
+                "1",
+                "team-leader"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_id\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Manual assign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/sections/1/assign",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "sections",
+                "1",
+                "assign"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"student_id\": 2,\n  \"status\": \"assigned\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Remove from section",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/sections/1/assign/2",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "sections",
+                "1",
+                "assign",
+                "2"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Teacher authorizations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/teachers",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "teachers"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create teacher passcode",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/teachers",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "teachers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"New Teacher\",\n  \"email\": \"new.teacher@school.org\",\n  \"school\": \"Some School\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reset passcode",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{control_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/control/teachers/1/reset",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "control",
+                "teachers",
+                "1",
+                "reset"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"passcode\": null\n}"
+            }
           }
         }
       ]

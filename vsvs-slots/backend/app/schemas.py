@@ -1,15 +1,27 @@
 from datetime import date, datetime, time
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
 from .models import AvailabilitySource, Role, SignupStatus
 
+# ---------------------------------------------------------------- auth
 
-class RegisterIn(BaseModel):
-    name: str
+
+class StudentRegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
     email: EmailStr
-    password: str = Field(min_length=4)
-    role: Role
+    password: str = Field(min_length=8)
+    confirm_password: str
+    willing_to_be_team_leader: bool = False
+
+
+class TeacherRegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8)
+    confirm_password: str
+    passcode: str = Field(min_length=1)
 
 
 class LoginIn(BaseModel):
@@ -22,7 +34,11 @@ class UserOut(BaseModel):
     name: str
     email: str
     role: Role
+    willing_to_be_team_leader: bool = False
     google_connected: bool = False
+    calendar_updated_at: datetime | None = None
+    calendar_source: AvailabilitySource | None = None
+    availability_confirmed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -32,42 +48,96 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
-class SlotIn(BaseModel):
-    title: str
+# ---------------------------------------------------------------- sections
+
+AvailabilityState = Literal["available", "conflict", "unknown"]
+SectionStatus = Literal["assigned", "waitlisted", "conflict", "full", "available", "unknown"]
+
+
+class SectionIn(BaseModel):
+    school: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
     location: str = ""
+    notes: str = ""
     day: date
     start_time: time
     end_time: time
-    capacity: int = Field(default=5, ge=1)
-    min_size: int = Field(default=3, ge=1)
+    capacity: int = Field(default=4, ge=1, le=50)
+    min_size: int = Field(default=2, ge=1, le=50)
 
 
-class SignupOut(BaseModel):
+class PersonOut(BaseModel):
+    """Name + email. Only ever returned to control/teacher views."""
+
     id: int
-    slot_id: int
-    status: SignupStatus
-    volunteer: UserOut
+    name: str
+    email: str
+    willing_to_be_team_leader: bool = False
 
     model_config = {"from_attributes": True}
 
 
-class SlotOut(BaseModel):
+class SectionOut(BaseModel):
+    """Student-safe view of a section: counts and the student's own status,
+    never other students' names or emails (except the team leader's name,
+    which students need to know)."""
+
     id: int
-    teacher: UserOut
-    title: str
+    school: str
+    name: str
     location: str
+    notes: str
+    teacher_name: str
+    day: date
+    start_time: time
+    end_time: time
+    capacity: int
+    assigned_count: int
+    waitlist_count: int
+    open_spots: int
+    team_leader_name: str | None = None
+    # Student-specific fields (None for non-students)
+    my_status: SignupStatus | None = None
+    availability: AvailabilityState | None = None
+    conflicts: list[str] = []
+    status: SectionStatus | None = None
+    i_am_team_leader: bool = False
+
+
+class SignupDetailOut(BaseModel):
+    id: int
+    status: SignupStatus
+    locked: bool
+    created_at: datetime
+    student: PersonOut
+
+    model_config = {"from_attributes": True}
+
+
+class SectionDetailOut(BaseModel):
+    """Control/teacher view: everything, including names and emails."""
+
+    id: int
+    school: str
+    name: str
+    location: str
+    notes: str
+    teacher: PersonOut
     day: date
     start_time: time
     end_time: time
     capacity: int
     min_size: int
-    confirmed_count: int
-    signups: list[SignupOut]
-    volunteer_is_free: bool | None = None
-    my_status: SignupStatus | None = None
-    conflicts: list[str] = []
+    assigned_count: int
+    waitlist_count: int
+    open_spots: int
+    team_leader: PersonOut | None = None
+    assigned: list[SignupDetailOut] = []
+    waitlist: list[SignupDetailOut] = []
+    fill_status: Literal["filled", "needs", "empty"]
 
-    model_config = {"from_attributes": True}
+
+# ---------------------------------------------------------------- availability
 
 
 class AvailabilityIn(BaseModel):
@@ -84,17 +154,131 @@ class AvailabilityOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class BusyOut(BaseModel):
+    id: int
+    start: datetime
+    end: datetime
+    title: str
+
+    model_config = {"from_attributes": True}
+
+
 class BusyBlocksIn(BaseModel):
-    """Google Calendar sync payload (local stand-in for the OAuth free/busy
-    API): the synced range plus the busy events inside it."""
+    """Programmatic calendar sync payload: a range plus the busy events
+    inside it. Kept for API/Postman use; the UI uses .ics upload or the
+    live Google sync."""
 
     range_start: datetime
     range_end: datetime
     busy: list[AvailabilityIn] = []
 
 
-class ReshuffleReport(BaseModel):
+class CalendarImportOut(BaseModel):
+    events_parsed: int
+    busy_blocks: int
+    free_windows_created: int
+    range_start: datetime
+    range_end: datetime
+    calendar_updated_at: datetime
+    available_opportunities: int
+
+
+class AvailabilitySummaryOut(BaseModel):
+    calendar_updated_at: datetime | None
+    calendar_source: AvailabilitySource | None
+    availability_confirmed_at: datetime | None
+    busy_count: int
+    free_count: int
+    available_opportunities: int
+    total_opportunities: int
+    busy: list[BusyOut]
+    free: list[AvailabilityOut]
+
+
+# ---------------------------------------------------------------- student summary
+
+
+class StepsOut(BaseModel):
+    account: bool = True
+    calendar: bool
+    availability: bool
+    signup: bool
+    assignment: bool
+
+
+class StudentSummaryOut(BaseModel):
+    user: UserOut
+    steps: StepsOut
+    next_step: Literal["calendar", "availability", "signup", "assignment", "done"]
+    busy_count: int
+    available_opportunities: int
+    total_opportunities: int
+    assignments: list[SectionOut]
+    waitlisted: list[SectionOut]
+
+
+# ---------------------------------------------------------------- control
+
+
+class MatchingReport(BaseModel):
     moved: list[str]
     promoted: list[str]
     still_waitlisted: list[str]
     placed_total: int
+
+
+class ControlSummaryOut(BaseModel):
+    students: int
+    sections: int
+    assigned: int
+    unassigned: int
+    unfilled_positions: int
+    waitlisted: int
+    sections_without_leader: int
+    teachers: int
+    calendars_imported: int
+
+
+class StudentRowOut(BaseModel):
+    id: int
+    name: str
+    email: str
+    willing_to_be_team_leader: bool
+    calendar_updated_at: datetime | None
+    availability_confirmed_at: datetime | None
+    assigned_section_ids: list[int]
+    waitlisted_section_ids: list[int]
+    leads_section_ids: list[int]
+
+
+class TeacherAuthIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    school: str = ""
+    passcode: str | None = Field(default=None, min_length=4, max_length=64)
+
+
+class PasscodeResetIn(BaseModel):
+    passcode: str | None = Field(default=None, min_length=4, max_length=64)
+
+
+class TeacherAuthOut(BaseModel):
+    id: int
+    name: str
+    email: str
+    school: str
+    active: bool
+    created_at: datetime
+    activated: bool
+    activated_user_id: int | None
+    # Only returned right after creation / reset so control can hand it over.
+    passcode: str | None = None
+
+
+class TeamLeaderIn(BaseModel):
+    student_id: int | None  # None clears the leader
+
+
+class ManualAssignIn(BaseModel):
+    student_id: int
+    status: SignupStatus = SignupStatus.assigned

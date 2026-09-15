@@ -29,27 +29,38 @@ def make_token(user_id: int) -> str:
     return f"{user_id}.{sig}"
 
 
+def user_id_from_token(token: str) -> int | None:
+    if "." not in token:
+        return None
+    user_id_str, sig = token.split(".", 1)
+    expected = hmac.new(SECRET.encode(), user_id_str.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected) or not user_id_str.isdigit():
+        return None
+    return int(user_id_str)
+
+
 def current_user(
     authorization: str = Header(default=""),
     db: Session = Depends(get_db),
 ) -> User:
     token = authorization.removeprefix("Bearer ").strip()
-    if "." not in token:
-        raise HTTPException(401, "Missing or malformed token")
-    user_id_str, sig = token.split(".", 1)
-    expected = hmac.new(SECRET.encode(), user_id_str.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig, expected):
-        raise HTTPException(401, "Invalid token")
-    user = db.get(User, int(user_id_str))
+    uid = user_id_from_token(token)
+    if uid is None:
+        raise HTTPException(401, "Please sign in again.")
+    user = db.get(User, uid)
     if not user:
-        raise HTTPException(401, "Unknown user")
+        raise HTTPException(401, "Please sign in again.")
     return user
 
 
-def require_role(role: Role):
+ROLE_LABEL = {Role.student: "student", Role.teacher: "teacher", Role.control: "control"}
+
+
+def require_role(*roles: Role):
     def dep(user: User = Depends(current_user)) -> User:
-        if user.role != role:
-            raise HTTPException(403, f"Requires {role.value} role")
+        if user.role not in roles:
+            allowed = " or ".join(ROLE_LABEL[r] for r in roles)
+            raise HTTPException(403, f"This action requires a {allowed} account.")
         return user
 
     return dep

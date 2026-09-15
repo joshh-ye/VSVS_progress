@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VSVS — Control</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%232b4c9b%27/><text x=%2750%27 y=%2768%27 font-size=%2752%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27sans-serif%27 font-weight=%27700%27>V</text></svg>">
+<link rel="stylesheet" href="app.css">
+<style>
+  main { max-width: 1240px; }
+  .tabs a { cursor: pointer; }
+  .report ul { margin: 6px 0; padding-left: 18px; font-size: 13.5px; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13.5px; }
+  .kv b { color: var(--muted); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="topbar hidden" id="topbar"><div class="inner">
+  <a class="brand" href="#/dashboard"><span class="mark"></span><span>VSVS Control <small>Program operations</small></span></a>
+  <nav class="tabs" id="tabs"><a data-r="dashboard" href="#/dashboard">Dashboard</a><a data-r="students" href="#/students">Students</a><a data-r="teachers" href="#/teachers">Teachers</a><a data-r="matching" href="#/matching">Matching</a></nav>
+  <span class="user" id="whoami"></span><button class="ghost sm" onclick="logout()">Log out</button>
+</div></div>
+<main id="app"></main>
+<script src="common.js"></script>
+<script>
+const app = document.getElementById("app");
+const S = { summary: null, sections: null, students: null, teachers: null, open: new Set(), filters: { school: "", date: "", teacher: "", section: "", status: "" }, report: null };
+function route() { return location.hash.replace(/^#\/?/, "") || "dashboard"; }
+window.addEventListener("hashchange", render);
+
+async function render() {
+  if (!auth) { document.getElementById("topbar").classList.add("hidden"); return loginView(); }
+  if (auth.user.role !== "control") return redirectToRoleHome(auth.user.role);
+  document.getElementById("topbar").classList.remove("hidden");
+  document.getElementById("whoami").textContent = auth.user.name;
+  const r = route();
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("active", a.dataset.r === r));
+  app.innerHTML = `<div class="loading"><span class="spinner"></span> Loading…</div>`;
+  try {
+    if (r === "students") await studentsView();
+    else if (r === "teachers") await teachersView();
+    else if (r === "matching") await matchingView();
+    else await dashboardView();
+  } catch (e) { app.innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; }
+}
+
+function loginView() {
+  app.innerHTML = `<div class="authwrap"><div class="card authcard">
+    <div class="brandbig"><span class="mark"></span><div><h1>VSVS Control</h1><div class="muted small">Program operations sign-in</div></div></div>
+    <form onsubmit="return doLogin(event)">
+      <label class="field">Email<input id="email" type="email" required></label>
+      <label class="field">Password<input id="pw" type="password" required></label>
+      <button class="big" type="submit">Log in</button><div class="err" id="err"></div>
+    </form>
+    <div class="foot tiny">Student? <a href="index.html">Go to the student site</a> · Teacher? <a href="teacher.html">Teacher site</a></div>
+  </div></div>`;
+}
+window.doLogin = async (ev) => { ev.preventDefault(); try { const r = await api("/auth/login", { method: "POST", body: { email: document.getElementById("email").value.trim(), password: document.getElementById("pw").value } }); if (r.user.role !== "control") { document.getElementById("err").textContent = "This sign-in is for VSVS control accounts only."; return false; } setAuth(r); render(); } catch (e) { document.getElementById("err").textContent = e.message; } return false; };
+
+async function loadAll() { [S.summary, S.sections, S.students] = await Promise.all([api("/control/summary"), api("/control/sections"), api("/control/students")]); }
+
+// ---------------------------------------------------------------- dashboard
+async function dashboardView() {
+  await loadAll();
+  const m = S.summary;
+  app.innerHTML = `<div class="stats">
+      <div class="stat"><div class="v">${m.students}</div><div class="l">Students</div></div>
+      <div class="stat"><div class="v">${m.sections}</div><div class="l">Class sections</div></div>
+      <div class="stat ok"><div class="v">${m.assigned}</div><div class="l">Assigned students</div></div>
+      <div class="stat ${m.unassigned ? "warn" : ""}"><div class="v">${m.unassigned}</div><div class="l">Unassigned students</div></div>
+      <div class="stat ${m.unfilled_positions ? "bad" : "ok"}"><div class="v">${m.unfilled_positions}</div><div class="l">Unfilled positions</div></div>
+      <div class="stat ${m.waitlisted ? "warn" : ""}"><div class="v">${m.waitlisted}</div><div class="l">Waitlisted only</div></div>
+      <div class="stat ${m.sections_without_leader ? "warn" : "ok"}"><div class="v">${m.sections_without_leader}</div><div class="l">Sections without leader</div></div>
+      <div class="stat"><div class="v">${m.calendars_imported}<span class="muted" style="font-size:14px">/${m.students}</span></div><div class="l">Calendars imported</div></div>
+    </div>
+    <div class="card"><div class="row between"><h2>Class sections</h2><div class="row"><button class="ghost sm" onclick="expandAll(true)">Expand all</button><button class="ghost sm" onclick="expandAll(false)">Collapse</button><button class="sm" onclick="runMatching()">Run matching</button></div></div>
+      <div class="filters">
+        <label class="field">School<select id="f_school" onchange="setFilter('school',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.school)).map(x => `<option ${S.filters.school === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+        <label class="field">Date<select id="f_date" onchange="setFilter('date',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.day)).map(x => `<option value="${x}" ${S.filters.date === x ? "selected" : ""}>${fmtDate(x)}</option>`).join("")}</select></label>
+        <label class="field">Teacher<select onchange="setFilter('teacher',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.teacher.name)).map(x => `<option ${S.filters.teacher === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+        <label class="field">Section<input placeholder="Search name…" value="${esc(S.filters.section)}" oninput="setFilter('section',this.value)"></label>
+        <label class="field">Status<select onchange="setFilter('status',this.value)">${[["", "All"], ["needs", "Needs volunteers"], ["filled", "Filled"], ["empty", "No volunteers"], ["noleader", "No team leader"], ["waitlist", "Has waitlist"]].map(([v, l]) => `<option value="${v}" ${S.filters.status === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      </div>
+      <div id="sections"></div></div>`;
+  drawSections();
+}
+function uniq(a) { return [...new Set(a)]; }
+window.setFilter = (k, v) => { S.filters[k] = v; drawSections(); };
+window.expandAll = (on) => { S.open = on ? new Set(S.sections.map(s => s.id)) : new Set(); drawSections(); };
+window.toggleSec = (id) => { S.open.has(id) ? S.open.delete(id) : S.open.add(id); drawSections(); };
+
+function filtered() {
+  const f = S.filters;
+  return S.sections.filter(s => (!f.school || s.school === f.school) && (!f.date || s.day === f.date) && (!f.teacher || s.teacher.name === f.teacher)
+    && (!f.section || s.name.toLowerCase().includes(f.section.toLowerCase()))
+    && (!f.status || (f.status === "noleader" ? !s.team_leader : f.status === "waitlist" ? s.waitlist_count > 0 : s.fill_status === f.status)));
+}
+function drawSections() {
+  const el = document.getElementById("sections"); if (!el) return;
+  const list = filtered();
+  if (!list.length) { el.innerHTML = `<div class="emptystate"><div class="ico">🔍</div>No sections match these filters.</div>`; return; }
+  // Group by school + date so sections that belong together read together.
+  const groups = {};
+  for (const s of list) (groups[`${s.school}|${s.day}`] ||= []).push(s);
+  el.innerHTML = Object.entries(groups).map(([k, secs]) => {
+    const [school, day] = k.split("|");
+    const need = secs.reduce((n, s) => n + s.open_spots, 0);
+    return `<div class="group"><h2>${esc(school)} — ${fmtDate(day)} <span class="muted">${esc(secs[0].teacher.name)} · ${secs.length} section${secs.length === 1 ? "" : "s"} · ${need ? `needs ${need}` : "all filled ✓"}</span></h2>${secs.map(secRow).join("")}</div>`;
+  }).join("");
+}
+function secRow(s) {
+  const open = S.open.has(s.id);
+  const pct = Math.round(100 * s.assigned_count / s.capacity);
+  const status = s.fill_status === "filled" ? `<span class="badge filled">✓ ${s.assigned_count} / ${s.capacity}</span>` : s.fill_status === "needs" ? `<span class="badge needs">${s.assigned_count} / ${s.capacity} · needs ${s.open_spots}</span>` : `<span class="badge empty">0 / ${s.capacity} · empty</span>`;
+  return `<div class="sec"><div class="head" onclick="toggleSec(${s.id})">
+      <div><div class="nm">${esc(s.name)}</div><div class="sub">${fmtRange(s.start_time, s.end_time)}${s.location ? " · " + esc(s.location) : ""} · Team leader: ${s.team_leader ? `<b>${esc(s.team_leader.name)}</b>` : `<span class="badge needs">not assigned</span>`}</div></div>
+      <div class="bar ${s.fill_status}"><i style="width:${pct}%"></i></div>
+      <div>${status}${s.waitlist_count ? ` <span class="badge waitlisted">${s.waitlist_count} waitlisted</span>` : ""}</div>
+      <div class="muted">${open ? "▾" : "▸"}</div></div>
+    ${open ? secBody(s) : ""}</div>`;
+}
+function secBody(s) {
+  const assignedIds = new Set(s.assigned.map(a => a.student.id));
+  const leaderOpts = s.assigned.map(a => `<option value="${a.student.id}" ${s.team_leader && s.team_leader.id === a.student.id ? "selected" : ""}>${esc(a.student.name)}${a.student.willing_to_be_team_leader ? " ★ willing" : ""}</option>`).join("");
+  const addOpts = S.students.filter(st => !assignedIds.has(st.id) && !s.waitlist.some(w => w.student.id === st.id)).map(st => `<option value="${st.id}">${esc(st.name)} — ${esc(st.email)}${st.assigned_section_ids.length ? " (already assigned elsewhere)" : ""}</option>`).join("");
+  const person = (a, kind) => `<div class="person"><span>${esc(a.student.name)}</span><span class="em">${esc(a.student.email)}</span>
+      ${s.team_leader && s.team_leader.id === a.student.id ? `<span class="chip lead">★ Team leader</span>` : a.student.willing_to_be_team_leader ? `<span class="chip willing">willing to lead</span>` : ""}
+      ${a.locked ? `<span class="chip lock" title="Placed by control; matching won't move them">manual</span>` : ""}
+      <span class="spacer"></span>
+      ${kind === "wait" ? `<button class="ghost sm" onclick="manualAssign(${s.id}, ${a.student.id})">Assign seat</button>` : ""}
+      <button class="danger sm" onclick="removeStudent(${s.id}, ${a.student.id})">Remove</button></div>`;
+  return `<div class="body">
+    <div class="kv" style="margin-bottom:12px"><b>Teacher</b><span>${esc(s.teacher.name)} · ${esc(s.teacher.email)}</span><b>When</b><span>${fmtLongDate(s.day)}, ${fmtRange(s.start_time, s.end_time)}</span>${s.notes ? `<b>Notes</b><span>${esc(s.notes)}</span>` : ""}
+      <b>Team leader</b><span class="row"><select style="width:auto" onchange="setLeader(${s.id}, this.value)"><option value="">— none —</option>${leaderOpts}</select>${s.assigned.length ? "" : `<span class="help">Assign a student first</span>`}</span></div>
+    <div class="cols">
+      <div><h3>Assigned (${s.assigned_count} of ${s.capacity})</h3>${s.assigned.map(a => person(a, "assigned")).join("") || `<div class="muted small">Nobody yet.</div>`}
+        ${s.open_spots ? `<div class="notice warn" style="margin-top:10px;padding:8px 10px">Unfilled spots: ${s.open_spots}</div>` : ""}
+        <div class="row" style="margin-top:10px"><select id="add-${s.id}" style="max-width:320px"><option value="">Add a student manually…</option>${addOpts}</select><button class="ghost sm" onclick="manualAssign(${s.id}, document.getElementById('add-${s.id}').value)">Assign</button></div></div>
+      <div><h3>Waitlist (${s.waitlist_count})</h3>${s.waitlist.map(a => person(a, "wait")).join("") || `<div class="muted small">Empty.</div>`}</div>
+    </div></div>`;
+}
+async function refreshSection(updated) {
+  S.sections = S.sections.map(s => s.id === updated.id ? updated : s);
+  S.summary = await api("/control/summary"); S.students = await api("/control/students");
+  const r = route(); if (r === "dashboard") { dashboardView(); }
+}
+window.setLeader = async (id, val) => { try { const u = await api(`/control/sections/${id}/team-leader`, { method: "PUT", body: { student_id: val ? +val : null } }); toast(u.team_leader ? `${u.team_leader.name} is now the team leader.` : "Team leader cleared."); refreshSection(u); } catch (e) { toast(e.message, true); } };
+window.manualAssign = async (id, sid) => { if (!sid) return; try { const u = await api(`/control/sections/${id}/assign`, { method: "POST", body: { student_id: +sid, status: "assigned" } }); toast("Assigned (locked against automatic moves)."); refreshSection(u); } catch (e) { toast(e.message, true); } };
+window.removeStudent = async (id, sid) => { if (!confirm("Remove this student from the section? Matching will run to backfill the seat.")) return; try { const u = await api(`/control/sections/${id}/assign/${sid}`, { method: "DELETE" }); toast("Removed."); S.sections = await api("/control/sections"); S.summary = await api("/control/summary"); S.students = await api("/control/students"); dashboardView(); } catch (e) { toast(e.message, true); } };
+window.runMatching = async () => { try { S.report = await api("/control/matching/run", { method: "POST" }); toast(`Matching done: ${S.report.placed_total} students placed.`); location.hash = "#/matching"; } catch (e) { toast(e.message, true); } };
+
+// ---------------------------------------------------------------- students
+async function studentsView() {
+  await loadAll();
+  const secName = id => { const s = S.sections.find(x => x.id === id); return s ? `${s.school.split(" ")[0]} · ${s.name.split("—").pop().trim()} (${fmtDate(s.day)})` : "?"; };
+  const rows = S.students.map(st => `<tr><td><b>${esc(st.name)}</b>${st.leads_section_ids.length ? ` <span class="chip lead">★ leader</span>` : ""}</td><td>${esc(st.email)}</td>
+    <td>${st.willing_to_be_team_leader ? `<span class="chip willing">yes</span>` : `<span class="muted">—</span>`}</td>
+    <td>${st.calendar_updated_at ? `<span class="badge available">imported</span><div class="tiny muted">${fmtStamp(st.calendar_updated_at)}</div>` : `<span class="badge unknown">none</span>`}</td>
+    <td>${st.availability_confirmed_at ? `<span class="badge available">confirmed</span>` : `<span class="badge unknown">no</span>`}</td>
+    <td>${st.assigned_section_ids.length ? st.assigned_section_ids.map(secName).map(esc).join("<br>") : `<span class="badge needs">unassigned</span>`}</td>
+    <td class="muted">${st.waitlisted_section_ids.length ? st.waitlisted_section_ids.map(secName).map(esc).join("<br>") : "—"}</td></tr>`).join("");
+  app.innerHTML = `<div class="card"><div class="row between"><h2>Students (${S.students.length})</h2><span class="muted small">${S.students.filter(s => s.willing_to_be_team_leader).length} willing to be team leaders</span></div>
+    <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Willing to lead</th><th>Calendar</th><th>Availability</th><th>Assigned section</th><th>Waitlisted</th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="emptystate">No students yet.</td></tr>`}</tbody></table></div></div>`;
+}
+
+// ---------------------------------------------------------------- teachers
+async function teachersView() {
+  S.teachers = await api("/control/teachers");
+  const rows = S.teachers.map(t => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.email)}</td><td>${esc(t.school)}</td>
+    <td>${t.activated ? `<span class="badge available">activated</span>` : t.active ? `<span class="badge needs">waiting for teacher</span>` : `<span class="badge unknown">disabled</span>`}</td>
+    <td class="row"><button class="ghost sm" onclick="resetCode(${t.id})">New passcode</button><button class="ghost sm" onclick="toggleTeacher(${t.id})">${t.active ? "Disable" : "Enable"}</button></td></tr>`).join("");
+  app.innerHTML = `<div class="grid2" style="grid-template-columns: 2fr 1fr">
+    <div class="card"><h2>Teacher authorizations</h2><p class="muted small">Only teachers with a passcode you issue can activate an account and create class sections. Give them the passcode and point them to the teacher site.</p>
+      <div id="newcode"></div>
+      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>School</th><th>Status</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="emptystate">No teachers yet.</td></tr>`}</tbody></table></div></div>
+    <div class="card"><h2>Authorize a teacher</h2>
+      <form class="stack" onsubmit="return createTeacher(event)">
+        <label class="field">Teacher name<input id="t_name" required></label>
+        <label class="field">Teacher email<input id="t_email" type="email" required></label>
+        <label class="field">School<input id="t_school"></label>
+        <label class="field">Passcode <span class="help">(leave blank to generate one)</span><input id="t_code" autocomplete="off"></label>
+        <button type="submit">Create passcode</button><div class="err" id="t_err"></div>
+      </form></div></div>`;
+}
+function showCode(t) { document.getElementById("newcode").innerHTML = `<div class="notice ok">Passcode for <b>${esc(t.name)}</b> (${esc(t.email)}): <code style="font-size:16px;letter-spacing:1px">${esc(t.passcode)}</code><br><span class="small">Share this with the teacher — it isn't shown again. They activate at <b>${location.origin}/teacher.html</b>.</span></div>`; }
+window.createTeacher = async (ev) => { ev.preventDefault(); const g = id => document.getElementById(id).value.trim();
+  try { const t = await api("/control/teachers", { method: "POST", body: { name: g("t_name"), email: g("t_email"), school: g("t_school"), passcode: g("t_code") || null } }); await teachersView(); showCode(t); } catch (e) { document.getElementById("t_err").textContent = e.message; } return false; };
+window.resetCode = async (id) => { const code = prompt("New passcode (leave blank to generate one):") ; if (code === null) return; try { const t = await api(`/control/teachers/${id}/reset`, { method: "POST", body: { passcode: code.trim() || null } }); await teachersView(); showCode(t); } catch (e) { toast(e.message, true); } };
+window.toggleTeacher = async (id) => { try { await api(`/control/teachers/${id}/toggle`, { method: "POST" }); teachersView(); } catch (e) { toast(e.message, true); } };
+
+// ---------------------------------------------------------------- matching
+async function matchingView() {
+  await loadAll();
+  const rep = S.report;
+  const byStudent = S.students.map(st => ({ st, sec: st.assigned_section_ids.map(id => S.sections.find(s => s.id === id)).filter(Boolean)[0] }));
+  const table = byStudent.map(({ st, sec }) => `<tr><td>${esc(st.name)}${st.leads_section_ids.length ? ` <span class="chip lead">★</span>` : ""}</td><td>${sec ? `${esc(sec.school)} — ${esc(sec.name)}` : `<span class="badge needs">${st.waitlisted_section_ids.length ? "waitlisted" : "no request"}</span>`}</td><td class="muted">${sec ? `${fmtDate(sec.day)} ${fmtRange(sec.start_time, sec.end_time)}` : ""}</td></tr>`).join("");
+  app.innerHTML = `<div class="grid2" style="grid-template-columns: 1fr 1fr">
+    <div class="card"><h2>Automatic matching</h2>
+      <p class="small muted">Students request sections; the engine assigns each student one seat. When a section is full, it looks for an assigned student who is also free for another open section and moves them along a chain so the waitlisted student fits. Manual assignments are never moved. Matching also runs automatically whenever someone signs up, cancels, or a section is deleted.</p>
+      <button onclick="runMatching()">Run matching now</button>
+      ${rep ? `<div class="report" style="margin-top:14px"><div class="notice ok">Placed ${rep.placed_total} students.</div>
+        <b>Moved to make room</b>${rep.moved.length ? `<ul>${rep.moved.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="muted small">No one had to move.</div>`}
+        <b>Promoted from waitlist</b>${rep.promoted.length ? `<ul>${rep.promoted.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="muted small">None.</div>`}
+        <b>Still waitlisted</b>${rep.still_waitlisted.length ? `<ul>${rep.still_waitlisted.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="muted small">Everyone who requested a section has a seat.</div>`}</div>` : `<p class="help" style="margin-top:10px">Run it to see who moved, who was promoted, and who is still waiting.</p>`}
+    </div>
+    <div class="card"><h2>Current result</h2><div class="tablewrap"><table><thead><tr><th>Student</th><th>Section</th><th>When</th></tr></thead><tbody>${table}</tbody></table></div></div></div>`;
+}
+render();
+</script>
+</body>
+</html>

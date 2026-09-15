@@ -22,7 +22,14 @@ services:
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/auth/google/callback}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       CALENDAR_TZ: ${CALENDAR_TZ:-America/Chicago}
-      GOOGLE_SYNC_DAYS: ${GOOGLE_SYNC_DAYS:-30}
+      GOOGLE_SYNC_DAYS: ${GOOGLE_SYNC_DAYS:-60}
+      # Student registration is limited to these email domains (comma-separated)
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-vanderbilt.edu}
+      # The control (admin) account, created on first start
+      CONTROL_EMAIL: ${CONTROL_EMAIL:-control@vsvs.org}
+      CONTROL_PASSWORD: ${CONTROL_PASSWORD:-control1234}
+      # Seed demo teachers/students/sections into an empty database
+      SEED_DEMO: ${SEED_DEMO:-1}
     ports:
       - "8000:8000"
     depends_on:

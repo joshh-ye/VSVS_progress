@@ -2,573 +2,495 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VSVS Slots</title>
-<style>
-  :root {
-    --bg: #f6f7fb; --card: #fff; --ink: #1c2333; --muted: #6b7280;
-    --accent: #4f46e5; --ok: #059669; --warn: #d97706; --bad: #dc2626;
-    --line: #e5e7eb;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
-  header { background: var(--accent); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
-  header h1 { font-size: 18px; margin: 0; }
-  main { max-width: 1180px; margin: 24px auto; padding: 0 16px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
-  label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
-  input, select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
-  button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; }
-  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
-  button.danger { background: var(--bad); }
-  .slot { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 10px 0; display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
-  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: var(--accent); }
-  .badge.free { background: #ecfdf5; color: var(--ok); }
-  .badge.busy { background: #fef2f2; color: var(--bad); }
-  .badge.wait { background: #fffbeb; color: var(--warn); }
-  .muted { color: var(--muted); font-size: 13px; }
-  .conflict { color: var(--bad); font-size: 12.5px; margin: 4px 0 0; }
-  /* availability calendar: dark "This Week" grid, click-and-drag to create
-     windows, saved windows live as blocks on the grid — no separate list. */
-  .calcard { background: #171615; border-radius: 16px; padding: 26px 28px 22px; margin-bottom: 16px;
-    color: #eee9e2; }
-  .caltopbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap;
-    gap: 14px; margin-bottom: 18px; }
-  .caltitle { font-size: 34px; font-weight: 600; letter-spacing: -0.5px; color: #f2ede4; line-height: 1.1; }
-  .calsub { color: #8a8478; font-size: 13.5px; margin-top: 4px; }
-  .calcontrols { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .calviewpill { display: flex; background: #211f1d; border-radius: 9px; padding: 3px; }
-  .calviewpill button { background: transparent; color: #8a8478; border: 0; padding: 6px 14px;
-    font-size: 13px; border-radius: 7px; }
-  .calviewpill button.active { background: #37342f; color: #f2ede4; }
-  .calviewpill button:disabled { cursor: default; opacity: .5; }
-  .calarrow { background: #211f1d; color: #cfc9bd; border: 0; width: 32px; height: 32px; padding: 0;
-    border-radius: 8px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
-  .calarrow:hover, .caltoday:hover { background: #37342f; }
-  .caltoday { background: #211f1d; color: #cfc9bd; border: 0; padding: 6px 14px; border-radius: 8px; font-size: 13px; }
-  .calgrid { display: grid; grid-template-columns: 54px repeat(7, 1fr); user-select: none; -webkit-user-select: none; }
-  .calhead { text-align: center; padding: 4px 2px 12px; border-bottom: 1px solid #2c2a27; }
-  .calhead .dow { font-size: 11px; letter-spacing: 1px; color: #756f63; }
-  .calhead .num { font-size: 22px; color: #d8d2c6; margin-top: 2px; }
-  .calhead.today .num { color: #d97a4f; }
-  .caltimecol { display: flex; flex-direction: column; }
-  .caltimelabel { font-size: 11px; color: #6f6a5f; text-align: right; padding: 0 10px; box-sizing: border-box;
-    position: relative; top: -7px; }
-  .calcol { position: relative; cursor: crosshair;
-    background-image: repeating-linear-gradient(to bottom, #29271f 0, #29271f 1px, transparent 1px, transparent 60px); }
-  .calblock { position: absolute; left: 3px; right: 3px; border-radius: 6px; font-size: 10.5px; color: #fff;
-    padding: 3px 6px; box-sizing: border-box; overflow: hidden; line-height: 1.3; }
-  .calblock.draft { background: #5850e0; opacity: .95; cursor: pointer; }
-  .calblock.saved { background: #2f7a6b; cursor: pointer; }
-  .calblock .x { float: right; opacity: 0; }
-  .calblock:hover .x { opacity: .85; }
-  .caldrag { position: absolute; left: 3px; right: 3px; background: rgba(88,80,224,.3);
-    border: 1.5px dashed #7b74f0; border-radius: 6px; pointer-events: none; }
-  .calnowline { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px solid #d9683f; }
-  .calnowline::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px;
-    border-radius: 50%; background: #d9683f; }
-  .calhint { font-size: 12.5px; color: #8a8478; margin: 4px 0 16px; }
-  .calactions { display: flex; align-items: center; gap: 10px; margin-top: 18px; flex-wrap: wrap;
-    color: #cfc9bd; font-size: 13px; }
-  .calactions label { color: #8a8478; }
-  .calactions input[type=number] { width: 56px; background: #211f1d; border: 1px solid #37342f; color: #eee9e2; }
-  .calactions input[type=file] { color: #cfc9bd; font-size: 12px; }
-  .calactions button.ghost { color: #d8d2c6; border-color: #4a4640; }
-  .calactions button.ghost:hover { background: #211f1d; }
-  /* dark auth screen */
-  body.authbg { background: #191817; }
-  .authwrap { min-height: 90vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .logo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; margin-bottom: 18px; }
-  .logo i { display: block; height: 9px; border-radius: 3px; }
-  .authwrap h2 { color: #eee9e2; font-size: 26px; margin: 0 0 6px; }
-  .authwrap .sub { color: #a49e96; font-size: 14px; margin-bottom: 26px; }
-  .authcard { background: #23211f; border-radius: 14px; padding: 26px 28px; width: 400px; max-width: 92vw; }
-  .authcard h3 { color: #eee9e2; margin: 0 0 4px; font-size: 18px; }
-  .authcard .hint { color: #a49e96; font-size: 13px; margin-bottom: 18px; }
-  .oauthbtn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
-    background: #2e2b29; color: #eee9e2; border: 1px solid #3a3734; border-radius: 10px;
-    padding: 12px; font-size: 14.5px; cursor: pointer; margin-bottom: 12px; }
-  .oauthbtn:hover { background: #383430; }
-  .rolechoice { display: flex; gap: 14px; color: #a49e96; font-size: 13px; margin-bottom: 16px; align-items: center; }
-  .authdivider { display: flex; align-items: center; gap: 10px; color: #6f6a64; font-size: 12px; margin: 14px 0; }
-  .authdivider::before, .authdivider::after { content: ""; flex: 1; height: 1px; background: #3a3734; }
-  .authcard input, .authcard select { width: 100%; background: #2e2b29; border: 1px solid #3a3734; color: #eee9e2; margin-bottom: 10px; }
-  .authcard label { color: #a49e96; width: 100%; }
-  .authfoot { color: #6f6a64; font-size: 12px; margin-top: 22px; }
-  .autherr { color: #e8896f; font-size: 13px; min-height: 18px; margin-top: 6px; }
-  .msg { padding: 10px 14px; border-radius: 8px; background: #eef2ff; margin-bottom: 14px; white-space: pre-wrap; }
-  h2 { font-size: 16px; }
-  ul.names { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VSVS Volunteer Scheduling</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%232b4c9b%27/><text x=%2750%27 y=%2768%27 font-size=%2752%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27sans-serif%27 font-weight=%27700%27>V</text></svg>">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header>
-  <h1>VSVS Slots</h1>
-  <div id="who"></div>
-</header>
-<main id="app"></main>
+<div class="topbar hidden" id="topbar">
+  <div class="inner">
+    <a class="brand" href="#/home"><span class="mark"></span><span>VSVS Volunteer Scheduling</span></a>
+    <nav class="tabs" id="tabs">
+      <a href="#/home" data-r="home">Home</a>
+      <a href="#/schedule" data-r="schedule">My Schedule</a>
+      <a href="#/opportunities" data-r="opportunities">Opportunities</a>
+      <a href="#/account" data-r="account">Account</a>
+    </nav>
+    <span class="user" id="whoami"></span>
+  </div>
+</div>
+<main id="app" class="narrow"></main>
+
+<script src="common.js"></script>
 <script>
-const API = `http://${location.hostname}:8000`;
-let auth = JSON.parse(localStorage.getItem("vsvs_auth") || "null");
-
-// FastAPI validation errors (422) return detail as a list of
-// {loc, msg, ...} objects rather than a string — turn either shape
-// into a readable message like "Email: value is not a valid email address".
-const FIELD_LABELS = { email: "Email", password: "Password", name: "Name", role: "Role" };
-function errorText(body, fallback) {
-  const d = body && body.detail;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d)) {
-    return d.map(e => {
-      const field = e.loc ? e.loc[e.loc.length - 1] : "";
-      const label = FIELD_LABELS[field] || field;
-      let msg = e.msg || "invalid value";
-      if (label === "Email") msg = "please enter a valid email address (e.g. you@gmail.com)";
-      return label ? `${label}: ${msg}` : msg;
-    }).join("; ");
-  }
-  return fallback || "Request failed";
-}
-
-async function api(path, opts = {}) {
-  opts.headers = Object.assign(
-    { "Content-Type": "application/json" },
-    auth ? { Authorization: "Bearer " + auth.token } : {},
-    opts.headers || {}
-  );
-  const r = await fetch(API + path, opts);
-  if (r.status === 204) return null;
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(errorText(body, r.statusText));
-  return body;
-}
-
+// =====================================================================
+// Student app. Hash routes: #/login #/register #/home #/calendar
+// #/availability #/opportunities #/schedule #/account
+// =====================================================================
 const app = document.getElementById("app");
-const who = document.getElementById("who");
-let flash = "";
+const state = { summary: null, sections: null, avail: null, googleConfigured: null };
 
-function setAuth(a) { auth = a; localStorage.setItem("vsvs_auth", JSON.stringify(a)); render(); }
-function logout() { auth = null; localStorage.removeItem("vsvs_auth"); render(); }
-
-function loginView() {
-  who.innerHTML = "";
-  document.body.classList.add("authbg");
-  app.innerHTML = `
-  <div class="authwrap">
-    <div class="logo">
-      <i style="width:38px;background:#c05b3a"></i>
-      <i style="width:30px;background:#d9b64a"></i>
-      <i style="width:22px;background:#8fae7d"></i>
-    </div>
-    <h2>Welcome back</h2>
-    <div class="sub">Sign in to your account to continue</div>
-    <div class="authcard">
-      <h3>Sign in</h3>
-      <div class="hint">Choose your preferred sign in method</div>
-      <div class="rolechoice">I am a:
-        <label style="flex-direction:row;gap:5px;align-items:center;width:auto;margin:0"><input type="radio" name="grole" value="volunteer" checked style="width:auto;margin:0"> volunteer</label>
-        <label style="flex-direction:row;gap:5px;align-items:center;width:auto;margin:0"><input type="radio" name="grole" value="teacher" style="width:auto;margin:0"> teacher</label>
-      </div>
-      <button class="oauthbtn" onclick="googleLogin()">
-        <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.1 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7a14.5 14.5 0 0 1 0-9.4l-7.8-6.1a24 24 0 0 0 0 21.6l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.1 0 11.2-2 15-5.5l-7.5-5.8c-2.1 1.4-4.7 2.2-7.5 2.2-6.3 0-11.7-3.9-13.6-9.4l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
-        Sign in with Google
-      </button>
-      <div class="authdivider">or use email</div>
-      <label>Name (register only)<input id="name"></label>
-      <label>Email<input id="email" type="email" placeholder="you@gmail.com"></label>
-      <label>Password<input id="pw" type="password"></label>
-      <div class="row" style="margin-top:6px">
-        <button onclick="doAuth('login')">Log in</button>
-        <button class="ghost" onclick="doAuth('register')">Sign up</button>
-      </div>
-      <div class="autherr" id="err"></div>
-    </div>
-    <div class="authfoot">Signing in with Google lets VSVS Slots read your calendar's busy times (read-only) to flag schedule conflicts.</div>
-  </div>`;
-}
-
-window.googleLogin = async () => {
-  const role = document.querySelector("input[name=grole]:checked").value;
-  try {
-    const r = await api(`/auth/google/login?role=${role}`);
-    location.href = r.auth_url;
-  } catch (e) { document.getElementById("err").textContent = e.message; }
-};
-
-async function pickupOAuthToken() {
-  const m = location.hash.match(/token=([^&]+)/);
-  if (!m) return;
-  history.replaceState(null, "", location.pathname);
-  auth = { token: m[1], user: null };
-  try {
-    const user = await api("/auth/me");
-    setAuth({ token: m[1], user });
-  } catch (e) { auth = null; }
-}
-
-window.doAuth = async (kind) => {
-  try {
-    const body = {
-      email: document.getElementById("email").value,
-      password: document.getElementById("pw").value,
-    };
-    if (kind === "register") {
-      body.name = document.getElementById("name").value;
-      body.role = document.querySelector("input[name=grole]:checked").value;
-    }
-    setAuth(await api("/auth/" + kind, { method: "POST", body: JSON.stringify(body) }));
-  } catch (e) { document.getElementById("err").textContent = e.message; }
-};
-
-function slotCard(s, isTeacher) {
-  const seats = `${s.confirmed_count}/${s.capacity}`;
-  const confirmed = s.signups.filter(x => x.status === "confirmed").map(x => x.volunteer.name);
-  const waitlist = s.signups.filter(x => x.status === "waitlisted").map(x => x.volunteer.name);
-  let action = "";
-  if (!isTeacher) {
-    if (s.my_status === "confirmed") action = `<span class="badge free">confirmed</span> <button class="danger" onclick="cancel(${s.id})">Cancel</button>`;
-    else if (s.my_status === "waitlisted") action = `<span class="badge wait">waitlisted</span> <button class="danger" onclick="cancel(${s.id})">Cancel</button>`;
-    else action = `<button onclick="signup(${s.id})">${s.confirmed_count < s.capacity ? "Sign up" : "Join waitlist"}</button>`;
-  } else {
-    action = `<button class="danger" onclick="delSlot(${s.id})">Delete</button>`;
-  }
-  const freeBadge = !isTeacher && s.volunteer_is_free != null
-    ? `<span class="badge ${s.volunteer_is_free ? "free" : "busy"}">${s.volunteer_is_free ? "you're free" : "conflicts with your calendar"}</span>` : "";
-  const conflictNote = !isTeacher && s.conflicts && s.conflicts.length
-    ? `<p class="conflict">⚠ ${s.conflicts.join(" · ")}</p>` : "";
-  return `<div class="slot">
-    <div>
-      <strong>${s.title}</strong> <span class="badge">${seats} seats</span> ${freeBadge}<br>
-      <span class="muted">${s.day} · ${s.start_time.slice(0,5)}–${s.end_time.slice(0,5)} · ${s.location || "no location"} · ${s.teacher.name}</span>
-      ${confirmed.length ? `<ul class="names">${confirmed.map(n=>`<li>${n}</li>`).join("")}</ul>` : ""}
-      ${waitlist.length ? `<p class="muted">Waitlist: ${waitlist.join(", ")}</p>` : ""}
-      ${conflictNote}
-    </div>
-    <div>${action}</div>
-  </div>`;
-}
+function route() { return (location.hash.replace(/^#\/?/, "") || (auth ? "home" : "login")).split("?")[0]; }
+function go(r) { location.hash = "#/" + r; }
+window.addEventListener("hashchange", render);
 
 async function render() {
-  if (!auth) return loginView();
-  document.body.classList.remove("authbg");
-  who.innerHTML = `${auth.user.name} (${auth.user.role}) <button class="ghost" style="color:#fff;border-color:#fff" onclick="logout()">Log out</button>`;
-  window.logout = logout;
-  let slots;
-  try { slots = await api("/slots"); } catch (e) { return logout(); }
-  const isTeacher = auth.user.role === "teacher";
-  let html = flash ? `<div class="msg">${flash}</div>` : "";
-  flash = "";
+  const r = route();
+  if (!auth) { document.getElementById("topbar").classList.add("hidden"); app.className = "narrow"; return r === "register" ? registerView() : loginView(); }
+  if (auth.user && auth.user.role !== "student") return redirectToRoleHome(auth.user.role);
+  document.getElementById("topbar").classList.remove("hidden");
+  document.getElementById("whoami").textContent = auth.user.name;
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("active", a.dataset.r === r || (r === "calendar" && a.dataset.r === "home") || (r === "availability" && a.dataset.r === "home")));
+  app.className = r === "availability" ? "" : "narrow";
+  app.innerHTML = `<div class="loading"><span class="spinner"></span> Loading…</div>`;
+  try {
+    switch (r) {
+      case "calendar": return await calendarView();
+      case "availability": return await availabilityView();
+      case "opportunities": return await opportunitiesView();
+      case "schedule": return await scheduleView();
+      case "account": return await accountView();
+      default: return await homeView();
+    }
+  } catch (e) { app.innerHTML = `<div class="notice bad">${esc(e.message)}</div><button class="ghost" onclick="render()">Try again</button>`; }
+}
 
-  if (isTeacher) {
-    html += `<div class="card"><h2>Create a slot</h2><div class="row">
-      <label>Title<input id="t_title" placeholder="5th grade science"></label>
-      <label>Date<input id="t_day" type="date"></label>
-      <label>Start<input id="t_start" type="time" value="10:00"></label>
-      <label>End<input id="t_end" type="time" value="11:00"></label>
-      <label>Capacity<input id="t_cap" type="number" value="5" style="width:70px"></label>
-      <label>Location<input id="t_loc"></label>
-      <button onclick="createSlot()">Create</button>
-    </div></div>
-    <div class="card"><h2>All slots</h2><button class="ghost" onclick="reshuffle()">Run reshuffle</button>
-      ${slots.map(s => slotCard(s, true)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
+// ---------------------------------------------------------------- auth
+function loginView() {
+  app.innerHTML = `<div class="authwrap"><div class="card authcard">
+    <div class="brandbig"><span class="mark"></span><div><h1>VSVS Volunteer Scheduling</h1><div class="muted small">Vanderbilt Student Volunteers for Science</div></div></div>
+    <form onsubmit="return doLogin(event)">
+      <label class="field">Vanderbilt email<input id="email" type="email" autocomplete="username" placeholder="you@vanderbilt.edu" required></label>
+      <label class="field">Password<input id="pw" type="password" autocomplete="current-password" required></label>
+      <button class="big" type="submit">Log in</button>
+      <div class="err" id="err"></div>
+    </form>
+    <div class="foot">New to VSVS? <a href="#/register">Create an account</a></div>
+    <div class="foot tiny">Teacher? <a href="teacher.html">Activate your teacher account</a></div>
+  </div></div>`;
+}
+
+function registerView() {
+  app.innerHTML = `<div class="authwrap"><div class="card authcard">
+    <div class="brandbig"><span class="mark"></span><div><h1>Create your account</h1><div class="muted small">Sign up with your Vanderbilt email</div></div></div>
+    <form onsubmit="return doRegister(event)">
+      <label class="field">Full name<input id="name" autocomplete="name" placeholder="Jane Doe" required></label>
+      <label class="field">Vanderbilt email<input id="email" type="email" autocomplete="username" placeholder="jane.doe@vanderbilt.edu" required></label>
+      <label class="field">Password<input id="pw" type="password" autocomplete="new-password" minlength="8" required><span class="help">At least 8 characters</span></label>
+      <label class="field">Confirm password<input id="pw2" type="password" autocomplete="new-password" required></label>
+      <label class="check"><input type="checkbox" id="leader"><span><b>I'm willing to be a team leader</b><br><span class="help">Team leaders coordinate their group on the day. VSVS picks one leader per class section from volunteers who check this.</span></span></label>
+      <button class="big" type="submit">Create account</button>
+      <div class="err" id="err"></div>
+    </form>
+    <div class="foot">Already have an account? <a href="#/login">Log in</a></div>
+  </div></div>`;
+}
+
+window.doLogin = async (ev) => {
+  ev.preventDefault();
+  const btn = ev.target.querySelector("button"); btn.disabled = true;
+  try {
+    const res = await api("/auth/login", { method: "POST", body: { email: v("email"), password: v("pw") } });
+    setAuth(res);
+    if (res.user.role !== "student") return redirectToRoleHome(res.user.role);
+    go("home");
+  } catch (e) { document.getElementById("err").textContent = e.message; btn.disabled = false; }
+  return false;
+};
+window.doRegister = async (ev) => {
+  ev.preventDefault();
+  const err = document.getElementById("err");
+  if (v("pw") !== v("pw2")) { err.textContent = "Passwords do not match."; return false; }
+  const btn = ev.target.querySelector("button"); btn.disabled = true;
+  try {
+    const res = await api("/auth/register", { method: "POST", body: { name: v("name"), email: v("email"), password: v("pw"), confirm_password: v("pw2"), willing_to_be_team_leader: document.getElementById("leader").checked } });
+    setAuth(res); go("home");
+  } catch (e) { err.textContent = e.message; btn.disabled = false; }
+  return false;
+};
+function v(id) { return document.getElementById(id).value.trim(); }
+
+// ---------------------------------------------------------------- data
+async function loadSummary() { state.summary = await api("/me/summary"); auth.user = state.summary.user; setAuth(auth); return state.summary; }
+async function loadSections() { state.sections = await api("/sections"); return state.sections; }
+async function loadAvail() { state.avail = await api("/availability/summary"); return state.avail; }
+
+// ---------------------------------------------------------------- progress
+const STEP_NAMES = ["account", "calendar", "availability", "signup", "assignment"];
+const STEP_LABEL = { account: "Account", calendar: "Calendar", availability: "Availability", signup: "Sign up", assignment: "Assignment" };
+function stepsHtml(s) {
+  const next = s.next_step;
+  return `<div class="steps">${STEP_NAMES.map((k, i) => {
+    const done = s.steps[k]; const cur = !done && k === next;
+    return `<div class="step ${done ? "done" : ""} ${cur ? "current" : ""}"><div class="n">${done ? "✓" : i + 1}</div>${STEP_LABEL[k]}</div>`;
+  }).join("")}</div>`;
+}
+
+// ---------------------------------------------------------------- home
+async function homeView() {
+  const s = await loadSummary();
+  const u = s.user;
+  const first = u.name.split(" ")[0];
+  let main = "";
+  if (s.next_step === "calendar") {
+    main = `<h2>Your next step: import your calendar</h2>
+      <p class="muted">We'll treat your calendar events as busy times and figure out when you're free for VSVS. It takes about a minute.</p>
+      <div class="row" style="margin-top:14px"><a class="btn" href="#/calendar">Import your calendar</a><a class="btn ghost" href="#/opportunities">Just browse opportunities</a></div>`;
+  } else if (s.next_step === "availability") {
+    main = `<div class="notice ok">Calendar imported ✓ &nbsp;<span class="muted">Last updated ${fmtStamp(u.calendar_updated_at)}</span></div>
+      <h2>Your next step: confirm your availability</h2>
+      <p>We found <b>${s.busy_count} busy period${s.busy_count === 1 ? "" : "s"}</b> and you look free for <b>${s.available_opportunities} of ${s.total_opportunities}</b> VSVS opportunities.</p>
+      <p class="muted">Take a quick look at the week view to make sure it matches your real schedule, then confirm.</p>
+      <div class="row" style="margin-top:14px"><a class="btn" href="#/availability">Review availability</a><a class="btn ghost" href="#/calendar">Update calendar</a></div>`;
+  } else if (s.next_step === "signup") {
+    main = `<div class="notice ok">Availability confirmed ✓</div>
+      <h2>Your next step: pick your opportunities</h2>
+      <p>You're free for <b>${s.available_opportunities}</b> upcoming VSVS class visits. Sign up for the ones you'd like; you'll be assigned to one and told who your team leader is.</p>
+      <div class="row" style="margin-top:14px"><a class="btn" href="#/opportunities">View opportunities</a><a class="btn ghost" href="#/availability">Review availability</a></div>`;
+  } else if (s.next_step === "assignment") {
+    main = `<h2>You're on the waitlist</h2>
+      <p>You've requested ${s.waitlisted.length} section${s.waitlisted.length === 1 ? "" : "s"}, but none has an open seat yet. We automatically move people as seats open up, and you'll see your assignment here.</p>
+      <p class="muted">Requesting a couple more sections you're free for improves your chances.</p>
+      <div class="row" style="margin-top:14px"><a class="btn" href="#/opportunities">Request more sections</a><a class="btn ghost" href="#/schedule">My schedule</a></div>`;
   } else {
-    html += `<div class="calcard">
-      <div class="caltopbar">
-        <div>
-          <div class="caltitle" id="calTitle">This Week</div>
-          <div class="calsub" id="calWeekLabel"></div>
-        </div>
-        <div class="calcontrols">
-          <div class="calviewpill">
-            <button class="active">Week</button>
-            <button disabled title="Only week view is available">Day</button>
-            <button disabled title="Only week view is available">Month</button>
-          </div>
-          <button class="calarrow" onclick="calShiftWeek(-1)">&lsaquo;</button>
-          <button class="caltoday" onclick="calGoToday()">Today</button>
-          <button class="calarrow" onclick="calShiftWeek(1)">&rsaquo;</button>
-        </div>
-      </div>
-      <p class="calhint">Click and drag on a day to mark yourself free. Click a green block to remove a saved window; click an indigo one to remove a draft.</p>
-      <div id="calGrid"></div>
-      <div class="calactions">
-        <button id="calSaveBtn" onclick="calSaveDrafts()" disabled>Save 0 selected windows</button>
-        <button class="ghost" onclick="calClearDrafts()">Clear selection</button>
-        <label style="flex-direction:row;gap:6px;align-items:center;width:auto">
-          <input type="checkbox" id="calRepeat" checked style="width:auto">
-          repeat weekly for
-        </label>
-        <input id="calRepeatWeeks" type="number" min="1" max="26" value="12">
-        <span>weeks (whole semester)</span>
-        <span style="flex:1"></span>
-        <label>Or sync a calendar export (.ics)<input id="ics" type="file" accept=".ics"></label>
-        <button class="ghost" onclick="uploadIcs()">Sync .ics</button>
-        <button class="ghost" onclick="googleSync()">${auth.user.google_connected ? "Sync Google Calendar" : "Sync Google Calendar (connect first)"}</button>
-      </div>
+    main = `<h2>You're all set 🎉</h2>${s.assignments.map(oppCard).join("")}
+      <div class="row" style="margin-top:8px"><a class="btn ghost" href="#/schedule">My schedule</a><a class="btn ghost" href="#/opportunities">More opportunities</a></div>`;
+  }
+  app.innerHTML = `<div class="card hero"><h1>Welcome, ${esc(first)}</h1>${stepsHtml(s)}${main}</div>
+  <div class="card flat"><h3>How VSVS scheduling works</h3>
+    <ol class="small muted" style="margin:6px 0 0;padding-left:20px;line-height:1.7">
+      <li>Import your calendar so we know when you're busy.</li><li>Confirm the availability we worked out for you.</li>
+      <li>Sign up for class visits that fit your schedule.</li><li>We assign you a section and a team leader.</li></ol></div>`;
+}
+
+// ---------------------------------------------------------------- calendar import
+async function calendarView() {
+  const s = state.summary || await loadSummary();
+  if (state.googleConfigured === null) { try { state.googleConfigured = (await api("/auth/google/status")).configured; } catch (e) { state.googleConfigured = false; } }
+  const u = s.user;
+  const updated = u.calendar_updated_at ? `<div class="notice ok">Calendar last updated: <b>${fmtStamp(u.calendar_updated_at)}</b> <span class="muted">(${u.calendar_source === "google" ? "Google Calendar" : u.calendar_source === "ics" ? "calendar file" : "manual edits"})</span>. Importing again replaces it.</div>` : "";
+  app.innerHTML = `<div class="card">${stepsHtml(s)}
+    <h1>Import your calendar</h1>${updated}
+    <p>Export your calendar covering the VSVS program dates (roughly the next few months). <b>Your calendar events are treated as times when you are busy.</b> VSVS uses the remaining times to work out when you're available. Nothing is added to your calendar and we don't read event details beyond titles and times.</p>
+    <div class="choice">
+      <div class="opt"><h3>Connect Google Calendar</h3><p>Fastest. Read-only access to your busy times.</p>
+        <button class="big" onclick="connectGoogle()" id="gbtn">${u.google_connected ? "Sync Google Calendar again" : "Connect Google Calendar"}</button>
+        ${state.googleConfigured ? "" : `<p class="help" style="margin-top:8px">Not available on this server yet — use a calendar file instead.</p>`}</div>
+      <div class="opt"><h3>Upload calendar file (.ics)</h3><p>Works with any calendar app.</p>
+        <label class="dropzone" id="dz"><input type="file" id="ics" accept=".ics,text/calendar" onchange="icsPicked()"><span id="dzlabel">Choose a .ics file…</span></label>
+        <button class="big" style="margin-top:10px" id="upbtn" onclick="uploadIcs()" disabled>Upload and analyze</button></div>
     </div>
-    <div class="card"><h2>Open slots</h2>${slots.map(s => slotCard(s, false)).join("") || "<p class='muted'>No slots yet.</p>"}</div>`;
-  }
-  app.innerHTML = html;
-  if (!isTeacher) {
-    const av = await api("/availability");
-    calRender(av);
-  }
-}
-
-// ---------------------------------------------------------------------
-// Availability calendar: click-and-drag week grid instead of raw
-// datetime inputs. Draft blocks live in module state (calDrafts) so they
-// survive the innerHTML re-render that every action in this app triggers.
-// ---------------------------------------------------------------------
-const CAL_START_HOUR = 7, CAL_END_HOUR = 21, CAL_PX_PER_HOUR = 60;
-let calWeekStart = startOfWeek(new Date());
-let calDrafts = []; // {dayIdx, startMin, endMin} startMin/endMin are minutes since midnight
-let calDragging = null;
-
-function startOfWeek(d) {
-  const x = new Date(d);
-  const dow = (x.getDay() + 6) % 7; // Monday = 0
-  x.setDate(x.getDate() - dow);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-function calDayDate(dayIdx) {
-  const d = new Date(calWeekStart);
-  d.setDate(d.getDate() + dayIdx);
-  return d;
-}
-function calFmtDate(d) { return d.toISOString().slice(0, 10); }
-function calFmtLabel(min) {
-  const h = Math.floor(min / 60), m = min % 60;
-  const ampm = h < 12 ? "AM" : "PM";
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return m === 0 ? `${h12} ${ampm}` : `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
-}
-function calYToMin(y) {
-  const raw = CAL_START_HOUR * 60 + (y / CAL_PX_PER_HOUR) * 60;
-  return Math.max(CAL_START_HOUR * 60, Math.min(CAL_END_HOUR * 60, Math.round(raw / 15) * 15));
-}
-function calMinToY(min) { return ((min - CAL_START_HOUR * 60) / 60) * CAL_PX_PER_HOUR; }
-function calIsSameDay(a, b) { return a.toDateString() === b.toDateString(); }
-
-window.calShiftWeek = (delta) => {
-  calWeekStart.setDate(calWeekStart.getDate() + delta * 7);
-  calRender(calLastAvail);
-};
-window.calGoToday = () => {
-  calWeekStart = startOfWeek(new Date());
-  calRender(calLastAvail);
-};
-
-let calLastAvail = [];
-
-function calRender(av) {
-  calLastAvail = av || calLastAvail;
-  const grid = document.getElementById("calGrid");
-  const titleEl = document.getElementById("calTitle");
-  const label = document.getElementById("calWeekLabel");
-  if (!grid || !label) return;
-
-  const today = new Date();
-  const thisWeekStart = startOfWeek(today);
-  const weekDiff = Math.round((calWeekStart - thisWeekStart) / (7 * 86400000));
-  titleEl.textContent = weekDiff === 0 ? "This Week" : weekDiff === 1 ? "Next Week" : weekDiff === -1 ? "Last Week" : "Week Of";
-
-  const weekEnd = calDayDate(6);
-  label.textContent = `${calWeekStart.toLocaleDateString(undefined, {month:"short",day:"numeric"})} – ${weekEnd.toLocaleDateString(undefined, {month:"short",day:"numeric",year:"numeric"})}`;
-
-  const hourCount = CAL_END_HOUR - CAL_START_HOUR;
-  const gridHeight = hourCount * CAL_PX_PER_HOUR;
-  const dayNames = ["MON","TUE","WED","THU","FRI","SAT","SUN"];
-
-  let timeLabels = "";
-  for (let h = CAL_START_HOUR; h <= CAL_END_HOUR; h++) {
-    timeLabels += `<div class="caltimelabel" style="height:${h === CAL_END_HOUR ? 0 : CAL_PX_PER_HOUR}px">${calFmtLabel(h*60)}</div>`;
-  }
-
-  grid.innerHTML = `<div class="calgrid">
-    <div class="calhead"></div>
-    ${Array(7).fill(0).map((_,d)=>{
-      const date = calDayDate(d);
-      const isToday = calIsSameDay(date, today);
-      return `<div class="calhead${isToday ? " today" : ""}"><div class="dow">${dayNames[d]}</div><div class="num">${date.getDate()}</div></div>`;
-    }).join("")}
-    <div class="caltimecol">${timeLabels}</div>
-    ${Array(7).fill(0).map((_,d)=>`<div class="calcol" id="calcol-${d}" style="height:${gridHeight}px" data-day="${d}"></div>`).join("")}
+    <div id="result"></div>
+    <h2 style="margin-top:20px">How to export your calendar</h2>
+    <details open><summary>Google Calendar</summary><ol>
+      <li>Open <a href="https://calendar.google.com" target="_blank" rel="noopener">calendar.google.com</a> on a computer.</li>
+      <li>Click the gear icon → <b>Settings</b> → <b>Import &amp; export</b>.</li>
+      <li>Under Export, click <b>Export</b>. A .zip downloads; unzip it to get a .ics file for each calendar.</li>
+      <li>Upload the .ics for your main calendar above. (Tip: the Connect button does this automatically.)</li></ol></details>
+    <details><summary>Apple Calendar (Mac / iCloud)</summary><ol>
+      <li>Open the Calendar app on your Mac and select your calendar in the sidebar.</li>
+      <li>Choose <b>File → Export → Export…</b> and save the .ics file.</li>
+      <li>If your classes live in several calendars, export each one and upload them one at a time — the latest upload replaces earlier ones, so merge them into one calendar first if you can.</li></ol></details>
+    <details><summary>Outlook (Office 365 / Vanderbilt email)</summary><ol>
+      <li>Go to <a href="https://outlook.office.com/calendar" target="_blank" rel="noopener">outlook.office.com/calendar</a>.</li>
+      <li>Click the gear icon → <b>View all Outlook settings</b> → <b>Calendar</b> → <b>Shared calendars</b>.</li>
+      <li>Under <b>Publish a calendar</b>, pick your calendar, choose "Can view all details", click <b>Publish</b>, then open the <b>ICS</b> link and save the file.</li>
+      <li>Upload that .ics file above.</li></ol></details>
+    <details><summary>Brightspace / YES class schedule</summary><ol>
+      <li>Many schedule tools offer "Export to calendar" or "Subscribe (.ics)". Save the .ics file and upload it here.</li>
+      <li>If you only have a link ending in .ics, open it in your browser and save the file.</li></ol></details>
+    <p class="help" style="margin-top:10px">Prefer to enter your free times by hand? <a href="#/availability">Mark availability manually</a>.</p>
   </div>`;
-
-  for (let d = 0; d < 7; d++) {
-    const col = document.getElementById(`calcol-${d}`);
-    const date = calDayDate(d), dateStr = calFmtDate(date);
-    const savedBlocks = (calLastAvail || []).filter(a => a.start.slice(0, 10) === dateStr).map(a => {
-      const s = new Date(a.start), e = new Date(a.end);
-      return { id: a.id, startMin: s.getHours()*60 + s.getMinutes(), endMin: e.getHours()*60 + e.getMinutes() };
-    });
-    for (const b of savedBlocks) {
-      const top = calMinToY(Math.max(b.startMin, CAL_START_HOUR*60));
-      const h = calMinToY(Math.min(b.endMin, CAL_END_HOUR*60)) - top;
-      if (h <= 0) continue;
-      const el = document.createElement("div");
-      el.className = "calblock saved";
-      el.style.top = top + "px"; el.style.height = h + "px";
-      el.title = "Click to remove this free window";
-      el.innerHTML = `<span class="x">✕</span>${calFmtLabel(b.startMin)}–${calFmtLabel(b.endMin)}`;
-      el.onclick = async (ev) => { ev.stopPropagation(); await delAvail(b.id); };
-      col.appendChild(el);
+}
+window.icsPicked = () => {
+  const f = document.getElementById("ics").files[0];
+  document.getElementById("dzlabel").textContent = f ? f.name : "Choose a .ics file…";
+  document.getElementById("dz").classList.toggle("has", !!f);
+  document.getElementById("upbtn").disabled = !f;
+};
+window.uploadIcs = async () => {
+  const f = document.getElementById("ics").files[0]; if (!f) return;
+  const btn = document.getElementById("upbtn"); btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> Analyzing…`;
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const r = await api("/availability/ics-upload", { method: "POST", body: fd });
+    btn.textContent = "Upload and analyze"; btn.disabled = false;
+    showImportResult(r);
+  } catch (e) { document.getElementById("result").innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = "Upload and analyze"; }
+};
+function showImportResult(r) {
+  state.summary = null;
+  document.getElementById("result").innerHTML = `<div class="notice ok"><b>Calendar imported ✓</b><br>
+    We found <b>${r.busy_blocks} busy period${r.busy_blocks === 1 ? "" : "s"}</b> between ${fmtDate(r.range_start)} and ${fmtDate(r.range_end)}, and you look free for <b>${r.available_opportunities}</b> VSVS opportunit${r.available_opportunities === 1 ? "y" : "ies"}.</div>
+    <div class="row"><a class="btn" href="#/availability">Review availability</a><a class="btn ghost" href="#/opportunities">View opportunities</a></div>`;
+  document.getElementById("result").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+window.connectGoogle = async () => {
+  const btn = document.getElementById("gbtn"); btn.disabled = true;
+  try {
+    if (auth.user.google_connected) {
+      btn.innerHTML = `<span class="spinner"></span> Syncing…`;
+      const r = await api("/availability/google-live-sync", { method: "POST" });
+      btn.textContent = "Sync Google Calendar again"; btn.disabled = false;
+      return showImportResult(r);
     }
-    calDrafts.filter(b => b.dayIdx === d).forEach((b) => {
-      const top = calMinToY(b.startMin), h = calMinToY(b.endMin) - top;
-      const el = document.createElement("div");
-      el.className = "calblock draft";
-      el.style.top = top + "px"; el.style.height = h + "px";
-      el.title = "Click to remove";
-      el.innerHTML = `<span class="x">✕</span>${calFmtLabel(b.startMin)}–${calFmtLabel(b.endMin)}`;
-      el.onclick = (ev) => { ev.stopPropagation(); calDrafts = calDrafts.filter(x => x !== b); calRender(); };
-      col.appendChild(el);
-    });
-    if (calIsSameDay(date, today)) {
-      const nowMin = today.getHours() * 60 + today.getMinutes();
-      if (nowMin >= CAL_START_HOUR * 60 && nowMin <= CAL_END_HOUR * 60) {
-        const line = document.createElement("div");
-        line.className = "calnowline";
-        line.style.top = calMinToY(nowMin) + "px";
-        col.appendChild(line);
-      }
-    }
-    col.addEventListener("mousedown", (ev) => {
-      if (ev.target !== col) return; // don't start a new drag from a click on an existing block
-      const rect = col.getBoundingClientRect();
-      const startMin = calYToMin(ev.clientY - rect.top);
-      calDragging = { dayIdx: d, col, startMin, previewEl: null };
-      const preview = document.createElement("div");
-      preview.className = "caldrag";
-      col.appendChild(preview);
-      calDragging.previewEl = preview;
-    });
-  }
-
-  const saveBtn = document.getElementById("calSaveBtn");
-  if (saveBtn) saveBtn.textContent = `Save ${calDrafts.length} selected window${calDrafts.length === 1 ? "" : "s"}`;
-  if (saveBtn) saveBtn.disabled = calDrafts.length === 0;
+    const r = await api("/auth/google/connect");
+    location.href = r.auth_url;
+  } catch (e) { document.getElementById("result").innerHTML = `<div class="notice warn">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = "Connect Google Calendar"; }
+};
+async function afterGoogleRedirect() {
+  // Google sends the browser back to /#google=connected — pull busy times now.
+  if (!/google=connected/.test(location.hash)) return false;
+  history.replaceState(null, "", location.pathname);
+  if (!auth) return false;
+  app.innerHTML = `<div class="loading"><span class="spinner"></span> Google Calendar connected — reading your busy times…</div>`;
+  try {
+    const me = await api("/auth/me"); auth.user = me; setAuth(auth);
+    const r = await api("/availability/google-live-sync", { method: "POST" });
+    toast(`Google Calendar synced: ${r.busy_blocks} busy periods found.`);
+  } catch (e) { toast(e.message, true); }
+  go("availability");
+  return true;
 }
 
-document.addEventListener("mousemove", (ev) => {
-  if (!calDragging) return;
-  const rect = calDragging.col.getBoundingClientRect();
-  const curMin = calYToMin(ev.clientY - rect.top);
-  const top = Math.min(calDragging.startMin, curMin);
-  const bottom = Math.max(calDragging.startMin, curMin);
-  calDragging.previewEl.style.top = calMinToY(top) + "px";
-  calDragging.previewEl.style.height = Math.max(4, calMinToY(bottom) - calMinToY(top)) + "px";
-});
-document.addEventListener("mouseup", (ev) => {
-  if (!calDragging) return;
-  const rect = calDragging.col.getBoundingClientRect();
-  const curMin = calYToMin(ev.clientY - rect.top);
-  const startMin = Math.min(calDragging.startMin, curMin);
-  const endMin = Math.max(calDragging.startMin, curMin);
-  const dayIdx = calDragging.dayIdx;
-  calDragging.previewEl.remove();
-  calDragging = null;
-  if (endMin - startMin >= 15) {
-    calDrafts.push({ dayIdx, startMin, endMin });
-    calRender();
+// ---------------------------------------------------------------- weekly availability preview
+const W = { start: 7, end: 21, px: 48, weekStart: null, edit: false, mode: "free", drag: null };
+function mondayOf(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function minsOf(d) { return d.getHours() * 60 + d.getMinutes(); }
+function yOf(min) { return ((min - W.start * 60) / 60) * W.px; }
+
+async function availabilityView() {
+  const [s, av, secs] = await Promise.all([loadSummary(), loadAvail(), loadSections()]);
+  if (!W.weekStart) {
+    const today = new Date(); const thisWeek = mondayOf(today);
+    const upcoming = secs.filter(x => parseDate(x.day) >= today);
+    W.weekStart = upcoming.length ? mondayOf(parseDate(upcoming[0].day)) : thisWeek;
   }
-});
+  const noCal = !s.user.calendar_updated_at;
+  app.innerHTML = `<div class="card">${stepsHtml(s)}
+    <div class="row between"><div><h1>Your availability</h1>
+      <p class="muted">These are the times the site thinks you're <b>free</b> (green) and <b>busy</b> (red), with VSVS opportunities drawn on top. ${noCal ? "You haven't imported a calendar yet — every hour counts as unknown until you do, or you can mark free times by hand below." : "Check a week or two against your real schedule."}</p></div></div>
+    <div class="legend"><span><i class="free"></i>Available</span><span><i class="busy"></i>Busy</span><span><i class="opp"></i>VSVS opportunity</span><span><i class="sel"></i>Assigned to you</span><span><i class="wait"></i>Waitlisted</span><span><i class="confl"></i>Conflict</span></div>
+    <div class="week">
+      <div class="weeknav"><button class="ghost sm" onclick="shiftWeek(-1)">‹ Prev</button><button class="ghost sm" onclick="shiftWeek(0)">This week</button><button class="ghost sm" onclick="shiftWeek(1)">Next ›</button><span class="title" id="wtitle"></span><span class="spacer"></span>
+        <button class="ghost sm" id="editbtn" onclick="toggleEdit()">${W.edit ? "Done editing" : "Looks wrong? Edit availability"}</button></div>
+      <div class="editbar ${W.edit ? "" : "hidden"}" id="editbar"><span>Drag on the calendar to mark time as</span>
+        <div class="mode"><button class="free ${W.mode === "free" ? "on" : ""}" onclick="setMode('free')">Free</button><button class="busy ${W.mode === "busy" ? "on" : ""}" onclick="setMode('busy')">Busy</button></div>
+        <span class="muted">· click a red block to remove it · click a dashed green block to remove it</span></div>
+      <div class="scroll"><div class="weekgrid" id="wgrid"></div></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      ${s.user.availability_confirmed_at && !s.steps.availability ? "" : ""}
+      <button class="big" style="width:auto" onclick="confirmAvailability()" ${noCal && av.free_count === 0 ? "disabled title='Import a calendar or mark some free time first'" : ""}>${s.steps.availability ? "Availability confirmed ✓ (confirm again)" : "Confirm availability"}</button>
+      <a class="btn ghost" href="#/calendar">Re-upload calendar</a>
+    </div>
+    <p class="help" style="margin-top:10px">${s.user.calendar_updated_at ? `Calendar last updated ${fmtStamp(s.user.calendar_updated_at)}. ` : ""}${s.steps.availability ? `Confirmed ${fmtStamp(s.user.availability_confirmed_at)}.` : "Confirming tells VSVS this schedule is accurate; assignments use only confirmed availability. Any later edit or re-import will ask you to confirm again."}</p>
+  </div>`;
+  drawWeek();
+}
+window.shiftWeek = (n) => { W.weekStart = n === 0 ? mondayOf(new Date()) : addDays(W.weekStart, 7 * n); drawWeek(); };
+window.toggleEdit = () => { W.edit = !W.edit; document.getElementById("editbar").classList.toggle("hidden", !W.edit); document.getElementById("editbtn").textContent = W.edit ? "Done editing" : "Looks wrong? Edit availability"; drawWeek(); };
+window.setMode = (m) => { W.mode = m; document.querySelectorAll(".editbar .mode button").forEach(b => b.classList.toggle("on", b.classList.contains(m))); };
 
-window.calRemoveDraft = (dayIdx, i) => {
-  const forDay = calDrafts.filter(b => b.dayIdx === dayIdx);
-  calDrafts = calDrafts.filter(b => b !== forDay[i]);
-  calRender();
-};
-window.calClearDrafts = () => { calDrafts = []; calRender(); };
+function drawWeek() {
+  const grid = document.getElementById("wgrid"); if (!grid) return;
+  const today = new Date(); const ws = W.weekStart; const we = addDays(ws, 6);
+  document.getElementById("wtitle").textContent = `${ws.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${we.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
+  const H = (W.end - W.start) * W.px;
+  let html = `<div class="head"></div>`;
+  for (let d = 0; d < 7; d++) { const dt = addDays(ws, d); html += `<div class="head ${isoDate(dt) === isoDate(today) ? "today" : ""}">${DOW[dt.getDay()]}<b>${dt.getDate()}</b></div>`; }
+  html += `<div class="timecol" style="height:${H}px">`;
+  for (let h = W.start; h <= W.end; h++) html += `<div class="tl" style="top:${yOf(h * 60)}px">${minsLabel(h * 60)}</div>`;
+  html += `</div>`;
+  for (let d = 0; d < 7; d++) html += `<div class="daycol ${W.edit ? "editable" : ""}" data-d="${d}" style="height:${H}px;touch-action:${W.edit ? "none" : "auto"}"></div>`;
+  grid.innerHTML = html;
 
-window.calSaveDrafts = async () => {
-  const repeat = document.getElementById("calRepeat").checked;
-  const weeks = repeat ? Math.max(1, Math.min(26, +document.getElementById("calRepeatWeeks").value || 1)) : 1;
-  const jobs = [];
-  for (const b of calDrafts) {
-    for (let w = 0; w < weeks; w++) {
-      const date = calDayDate(b.dayIdx);
-      date.setDate(date.getDate() + w * 7);
-      const dateStr = calFmtDate(date);
-      const toIso = (min) => `${dateStr}T${String(Math.floor(min/60)).padStart(2,"0")}:${String(min%60).padStart(2,"0")}:00`;
-      jobs.push(api("/availability", { method: "POST", body: JSON.stringify({ start: toIso(b.startMin), end: toIso(b.endMin) }) }));
+  const byDay = (rows, key) => { const m = {}; for (const r of rows) (m[r[key].slice(0, 10)] ||= []).push(r); return m; };
+  const free = byDay(state.avail.free, "start"), busy = byDay(state.avail.busy, "start"), secs = byDay(state.sections, "day");
+  const clamp = (a, b) => [Math.max(a, W.start * 60), Math.min(b, W.end * 60)];
+  for (let d = 0; d < 7; d++) {
+    const col = grid.querySelector(`.daycol[data-d="${d}"]`); const key = isoDate(addDays(ws, d));
+    const place = (cls, sMin, eMin, inner, title) => {
+      const [a, b] = clamp(sMin, eMin); if (b <= a) return null;
+      const el = document.createElement("div"); el.className = "blk " + cls; el.style.top = yOf(a) + "px"; el.style.height = Math.max(yOf(b) - yOf(a), 14) + "px"; el.innerHTML = inner; if (title) el.title = title; col.appendChild(el); return el;
+    };
+    for (const f of free[key] || []) {
+      const el = place("free" + (f.source === "manual" ? " manual" : ""), minsOf(parseDT(f.start)), minsOf(parseDT(f.end)), "", "Available");
+      if (el && W.edit && f.source === "manual") { el.style.cursor = "pointer"; el.title = "Click to remove this free window"; el.onclick = () => removeFree(f.id); }
+    }
+    for (const b of busy[key] || []) {
+      const s0 = parseDT(b.start), e0 = parseDT(b.end);
+      const el = place("busy", minsOf(s0), minsOf(e0), esc(b.title || "Busy"), `${b.title || "Busy"} · ${minsLabel(minsOf(s0))}–${minsLabel(minsOf(e0))}`);
+      if (el && W.edit) { el.style.cursor = "pointer"; el.innerHTML += `<span class="x">✕</span>`; el.onclick = () => removeBusy(b); }
+    }
+    for (const sec of secs[key] || []) {
+      const [sh, sm] = sec.start_time.split(":").map(Number), [eh, em] = sec.end_time.split(":").map(Number);
+      const cls = sec.status === "assigned" ? "assigned" : sec.status === "waitlisted" ? "waitlisted" : sec.status === "conflict" ? "conflict" : sec.status === "full" ? "full" : "";
+      const el = place("opp " + cls, sh * 60 + sm, eh * 60 + em, `${esc(sec.school.split(" ")[0])} · ${esc(sec.name.split("—").pop().trim())}`, `${sec.school} · ${sec.name} · ${STATUS_LABEL[sec.status]}`);
+      if (el) el.onclick = () => { location.hash = `#/opportunities?d=${sec.day}`; };
+    }
+    if (W.edit) {
+      col.addEventListener("pointerdown", (ev) => {
+        if (ev.target !== col) return;
+        const rect = col.getBoundingClientRect(); const m0 = snap(ev.clientY - rect.top);
+        const pv = document.createElement("div"); pv.className = "blk drag"; col.appendChild(pv);
+        W.drag = { col, d, m0, pv }; col.setPointerCapture(ev.pointerId);
+      });
+      col.addEventListener("pointermove", (ev) => {
+        if (!W.drag || W.drag.col !== col) return;
+        const rect = col.getBoundingClientRect(); const m1 = snap(ev.clientY - rect.top);
+        const a = Math.min(W.drag.m0, m1), b = Math.max(W.drag.m0, m1);
+        W.drag.pv.style.top = yOf(a) + "px"; W.drag.pv.style.height = Math.max(4, yOf(b) - yOf(a)) + "px";
+        W.drag.pv.textContent = `${minsLabel(a)}–${minsLabel(b)}`;
+      });
+      col.addEventListener("pointerup", async (ev) => {
+        if (!W.drag || W.drag.col !== col) return;
+        const rect = col.getBoundingClientRect(); const m1 = snap(ev.clientY - rect.top);
+        const a = Math.min(W.drag.m0, m1), b = Math.max(W.drag.m0, m1);
+        W.drag.pv.remove(); const day = addDays(ws, W.drag.d); W.drag = null;
+        if (b - a < 15) return;
+        const iso = (m) => `${isoDate(day)}T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00`;
+        try {
+          await api(W.mode === "free" ? "/availability" : "/availability/busy", { method: "POST", body: { start: iso(a), end: iso(b) } });
+          toast(`Marked ${minsLabel(a)}–${minsLabel(b)} as ${W.mode}.`);
+          await Promise.all([loadAvail(), loadSections(), loadSummary()]); drawWeek();
+        } catch (e) { toast(e.message, true); }
+      });
     }
   }
-  try {
-    await Promise.all(jobs);
-    flash = `Saved ${calDrafts.length} window${calDrafts.length === 1 ? "" : "s"}${weeks > 1 ? ` × ${weeks} weeks = ${jobs.length} total` : ""}.`;
-    calDrafts = [];
-  } catch (e) { flash = "Error saving availability: " + e.message; }
-  render();
+}
+function snap(y) { const raw = W.start * 60 + (y / W.px) * 60; return Math.max(W.start * 60, Math.min(W.end * 60, Math.round(raw / 15) * 15)); }
+window.removeBusy = async (b) => {
+  if (!confirm(`Remove "${b.title || "Busy"}" (${fmtDate(b.start)} ${minsLabel(minsOf(parseDT(b.start)))}–${minsLabel(minsOf(parseDT(b.end)))})? You'll be marked free then.`)) return;
+  try { await api(`/availability/busy/${b.id}`, { method: "DELETE" }); await Promise.all([loadAvail(), loadSections(), loadSummary()]); drawWeek(); toast("Removed. You're now free at that time."); } catch (e) { toast(e.message, true); }
+};
+window.removeFree = async (id) => {
+  try { await api(`/availability/${id}`, { method: "DELETE" }); await Promise.all([loadAvail(), loadSections(), loadSummary()]); drawWeek(); toast("Free window removed."); } catch (e) { toast(e.message, true); }
+};
+window.confirmAvailability = async () => {
+  try { await api("/availability/confirm", { method: "POST" }); state.summary = null; toast("Availability confirmed. Now pick your opportunities!"); go("opportunities"); }
+  catch (e) { toast(e.message, true); }
 };
 
-window.createSlot = async () => {
-  try {
-    await api("/slots", { method: "POST", body: JSON.stringify({
-      title: document.getElementById("t_title").value,
-      day: document.getElementById("t_day").value,
-      start_time: document.getElementById("t_start").value,
-      end_time: document.getElementById("t_end").value,
-      capacity: +document.getElementById("t_cap").value,
-      location: document.getElementById("t_loc").value,
-    })});
-  } catch (e) { flash = "Error: " + e.message; }
-  render();
-};
-window.delSlot = async (id) => { await api(`/slots/${id}`, { method: "DELETE" }); render(); };
-window.signup = async (id) => {
-  try { await api(`/slots/${id}/signup`, { method: "POST" }); }
-  catch (e) { flash = "Error: " + e.message; }
-  render();
-};
-window.cancel = async (id) => { await api(`/slots/${id}/signup`, { method: "DELETE" }); render(); };
-window.addAvail = async () => {
-  try {
-    await api("/availability", { method: "POST", body: JSON.stringify({
-      start: document.getElementById("a_start").value,
-      end: document.getElementById("a_end").value,
-    })});
-  } catch (e) { flash = "Error: " + e.message; }
-  render();
-};
-window.delAvail = async (id) => { await api(`/availability/${id}`, { method: "DELETE" }); render(); };
-window.uploadIcs = async () => {
-  const f = document.getElementById("ics").files[0];
-  if (!f) { flash = "Pick a .ics file first"; return render(); }
-  const fd = new FormData();
-  fd.append("file", f);
-  const r = await fetch(API + "/availability/ics-upload", {
-    method: "POST", headers: { Authorization: "Bearer " + auth.token }, body: fd,
-  });
-  const body = await r.json().catch(() => ({}));
-  flash = r.ok ? `Synced: ${body.events_parsed} events → ${body.free_windows_created} free windows` : "Error: " + errorText(body, r.statusText);
-  render();
-};
-window.googleSync = async () => {
-  if (!auth.user.google_connected) {
-    flash = "No Google account connected — log out and use \"Sign in with Google\" first.";
-    return render();
+// ---------------------------------------------------------------- opportunities (month calendar)
+const M = { y: null, m: null, selected: null };
+async function opportunitiesView() {
+  const [s, secs] = await Promise.all([loadSummary(), loadSections()]);
+  const q = new URLSearchParams((location.hash.split("?")[1] || ""));
+  if (q.get("d")) { M.selected = q.get("d"); const d = parseDate(q.get("d")); M.y = d.getFullYear(); M.m = d.getMonth(); }
+  if (M.y === null) {
+    const today = new Date(); const up = secs.filter(x => parseDate(x.day) >= today);
+    const d = up.length ? parseDate(up[0].day) : today; M.y = d.getFullYear(); M.m = d.getMonth();
   }
+  const noCal = !s.user.calendar_updated_at;
+  app.innerHTML = `<div class="card">${stepsHtml(s)}
+    <h1>VSVS opportunities</h1>
+    ${noCal ? `<div class="notice warn">You haven't imported a calendar, so we can't check for conflicts yet. <a href="#/calendar">Import your calendar</a> to see which visits fit your schedule.</div>` : !s.steps.availability ? `<div class="notice warn">You haven't confirmed your availability yet. <a href="#/availability">Review and confirm</a> so your assignment uses the right schedule.</div>` : ""}
+    <p class="muted small">Each visit is one class section on one date. Sign up for any you're free for; you'll be assigned one seat, and extra requests stay on the waitlist as backups.</p>
+    <div class="legend"><span><span class="dot available"></span> Available</span><span><span class="dot conflict"></span> Conflict</span><span><span class="dot assigned"></span> Assigned</span><span><span class="dot waitlisted"></span> Waitlisted / full</span></div>
+    <div class="month" id="month"></div>
+    <div id="daylist" style="margin-top:16px"></div>
+  </div>`;
+  drawMonth();
+}
+window.shiftMonth = (n) => { M.m += n; if (M.m < 0) { M.m = 11; M.y--; } if (M.m > 11) { M.m = 0; M.y++; } M.selected = null; drawMonth(); };
+window.pickDay = (d) => { M.selected = M.selected === d ? null : d; drawMonth(); };
+function drawMonth() {
+  const el = document.getElementById("month"); if (!el) return;
+  const secs = state.sections; const byDay = {}; for (const s of secs) (byDay[s.day] ||= []).push(s);
+  const first = new Date(M.y, M.m, 1); const startIdx = first.getDay(); const daysIn = new Date(M.y, M.m + 1, 0).getDate();
+  const todayIso = isoDate(new Date());
+  let cells = "";
+  for (let i = 0; i < startIdx; i++) cells += `<div class="mday other"></div>`;
+  for (let d = 1; d <= daysIn; d++) {
+    const iso = isoDate(new Date(M.y, M.m, d)); const list = byDay[iso] || [];
+    const dots = list.slice(0, 5).map(s => `<span class="dot ${s.status}"></span>`).join("");
+    cells += `<div class="mday ${list.length ? "has" : ""} ${iso === todayIso ? "today" : ""} ${M.selected === iso ? "selected" : ""}" ${list.length ? `onclick="pickDay('${iso}')"` : ""}><span class="num">${d}</span>${list.length ? `<span class="cnt">${list.length}</span><div class="dots">${dots}</div>` : ""}</div>`;
+  }
+  el.innerHTML = `<div class="monthnav"><button class="ghost sm" onclick="shiftMonth(-1)">‹</button><span class="title">${MONTHS[M.m]} ${M.y}</span><button class="ghost sm" onclick="shiftMonth(1)">›</button></div>
+    <div class="monthgrid">${DOW.map(d => `<div class="dow">${d}</div>`).join("")}${cells}</div>`;
+  const dl = document.getElementById("daylist");
+  const inMonth = secs.filter(s => { const d = parseDate(s.day); return d.getFullYear() === M.y && d.getMonth() === M.m; });
+  if (M.selected) {
+    const list = byDay[M.selected] || [];
+    dl.innerHTML = `<div class="row between"><h2>${fmtLongDate(M.selected)}</h2><button class="link" onclick="pickDay('${M.selected}')">Show whole month</button></div>${list.map(oppCard).join("")}`;
+  } else if (!inMonth.length) {
+    dl.innerHTML = `<div class="emptystate"><div class="ico">📅</div>No VSVS visits in ${MONTHS[M.m]}. Use the arrows to look at other months.</div>`;
+  } else {
+    const days = [...new Set(inMonth.map(s => s.day))];
+    dl.innerHTML = `<h2>All visits in ${MONTHS[M.m]}</h2><p class="help">Click a date above to focus on one day.</p>` + days.map(d => `<h3 style="margin-top:14px">${fmtLongDate(d)}</h3>${byDay[d].map(oppCard).join("")}`).join("");
+  }
+}
+
+function oppCard(s) {
+  const past = parseDate(s.day) < new Date(new Date().toDateString());
+  let action = "";
+  if (past) action = `<span class="badge">Past</span>`;
+  else if (s.status === "assigned") action = `<button class="danger sm" onclick="cancelSignup(${s.id})">Cancel</button>`;
+  else if (s.status === "waitlisted") action = `<button class="danger sm" onclick="cancelSignup(${s.id})">Leave waitlist</button>`;
+  else if (s.status === "full") action = `<button class="ghost sm" onclick="signup(${s.id})">Join waitlist</button>`;
+  else if (s.status === "conflict") action = `<button class="ghost sm" onclick="signup(${s.id}, true)">Sign up anyway</button>`;
+  else action = `<button class="sm" onclick="signup(${s.id})">Sign up</button>`;
+  const spots = s.open_spots > 0 ? `${s.open_spots} of ${s.capacity} spot${s.capacity === 1 ? "" : "s"} open` : `Full (${s.capacity}) · ${s.waitlist_count} waitlisted`;
+  return `<div class="opp ${s.status}">
+    <div><div class="title">${esc(s.school)} — ${esc(s.name)}</div>
+      <div class="meta"><span>${fmtDate(s.day)}</span><span>${fmtRange(s.start_time, s.end_time)}</span><span>${esc(s.teacher_name)}</span>${s.location ? `<span>${esc(s.location)}</span>` : ""}</div>
+      <div class="meta"><span>${spots}</span>${s.team_leader_name ? `<span>Team leader: <b>${esc(s.team_leader_name)}</b></span>` : `<span class="muted">Team leader not assigned yet</span>`}</div>
+      ${s.conflicts && s.conflicts.length ? `<div class="note conflict">⚠ Conflicts with ${esc(s.conflicts.join("; "))}</div>` : ""}
+      ${s.i_am_team_leader ? `<div class="note leader">★ You are the team leader for this section</div>` : ""}
+      ${s.status === "waitlisted" ? `<div class="note muted">You're on the waitlist. We'll assign you automatically if a seat opens or someone can be moved.</div>` : ""}
+    </div>
+    <div class="actions">${statusBadge(s.status)}${action}</div></div>`;
+}
+window.signup = async (id, conflict) => {
+  if (conflict && !confirm("Your calendar shows a conflict at this time. Sign up anyway?")) return;
+  if (state.summary && state.summary.assignments.length && !confirm("You already have an assignment. This request will be a backup on the waitlist unless you cancel the other one. Continue?")) return;
   try {
-    const r = await api("/availability/google-live-sync", { method: "POST" });
-    flash = `Google Calendar synced (next ${r.synced_days} days): ${r.busy_blocks} busy events → ${r.free_windows_created} free windows. Conflicting slots are flagged below.`;
-  } catch (e) { flash = "Error: " + e.message; }
-  render();
+    const r = await api(`/sections/${id}/signup`, { method: "POST" });
+    toast(r.my_status === "assigned" ? `You're assigned to ${r.name} on ${fmtDate(r.day)}.` : `Added to the waitlist for ${r.name}.`);
+    state.summary = null; await Promise.all([loadSections(), loadSummary()]); drawMonth();
+  } catch (e) { toast(e.message, true); }
+};
+window.cancelSignup = async (id) => {
+  if (!confirm("Cancel this request?")) return;
+  try { await api(`/sections/${id}/signup`, { method: "DELETE" }); toast("Cancelled."); state.summary = null; await Promise.all([loadSections(), loadSummary()]); if (route() === "schedule") return render(); drawMonth(); }
+  catch (e) { toast(e.message, true); }
 };
 
-window.reshuffle = async () => {
-  const rep = await api("/slots/reshuffle", { method: "POST" });
-  flash = `Reshuffle done. Placed ${rep.placed_total}.` +
-    (rep.moved.length ? `\nMoved: ${rep.moved.join("; ")}` : "") +
-    (rep.promoted.length ? `\nPromoted from waitlist: ${rep.promoted.join("; ")}` : "") +
-    (rep.still_waitlisted.length ? `\nStill waitlisted: ${rep.still_waitlisted.join(", ")}` : "");
-  render();
-};
+// ---------------------------------------------------------------- my schedule
+async function scheduleView() {
+  const s = await loadSummary();
+  const a = s.assignments, w = s.waitlisted;
+  app.innerHTML = `<div class="card">${stepsHtml(s)}<h1>Your VSVS schedule</h1>
+    ${a.length ? a.map(oppCard).join("") : `<div class="emptystate"><div class="ico">🗓️</div>No assignment yet.${w.length ? " You're on a waitlist — we'll place you as soon as a seat opens." : ` <a href="#/opportunities">Find an opportunity</a> that fits your schedule.`}</div>`}
+    ${w.length ? `<h2 style="margin-top:18px">Waitlisted requests</h2><p class="help">You'll be moved to Assigned automatically when a seat opens or someone can be shuffled to another section.</p>${w.map(oppCard).join("")}` : ""}
+  </div>`;
+}
 
-pickupOAuthToken().then(render);
+// ---------------------------------------------------------------- account
+async function accountView() {
+  const s = await loadSummary(); const u = s.user;
+  app.innerHTML = `<div class="card"><h1>Account</h1>
+    <div class="stack">
+      <div><div class="tiny muted">Name</div><b>${esc(u.name)}</b></div>
+      <div><div class="tiny muted">Email</div>${esc(u.email)}</div>
+      <div><div class="tiny muted">Calendar</div>${u.calendar_updated_at ? `Last updated ${fmtStamp(u.calendar_updated_at)} · <a href="#/calendar">Update calendar</a>` : `Not imported yet · <a href="#/calendar">Import calendar</a>`}</div>
+      <div><div class="tiny muted">Availability</div>${u.availability_confirmed_at ? `Confirmed ${fmtStamp(u.availability_confirmed_at)}` : "Not confirmed"} · <a href="#/availability">Review</a></div>
+      <label class="check" style="margin-top:6px"><input type="checkbox" id="leader" ${u.willing_to_be_team_leader ? "checked" : ""} onchange="setLeader(this.checked)"><span><b>I'm willing to be a team leader</b><br><span class="help">VSVS assigns one leader per section from volunteers who check this.</span></span></label>
+    </div>
+    <div class="row" style="margin-top:20px"><button class="ghost" onclick="logout()">Log out</button></div>
+  </div>`;
+}
+window.setLeader = async (on) => { try { await api("/me/preferences", { method: "PATCH", body: { willing_to_be_team_leader: on } }); toast(on ? "Thanks! You're on the team-leader list." : "Removed from the team-leader list."); state.summary = null; } catch (e) { toast(e.message, true); } };
+
+// ---------------------------------------------------------------- boot
+(async () => {
+  if (auth && auth.user && auth.user.role !== "student") return redirectToRoleHome(auth.user.role);
+  if (await afterGoogleRedirect()) return;
+  render();
+})();
 </script>
 </body>
 </html>

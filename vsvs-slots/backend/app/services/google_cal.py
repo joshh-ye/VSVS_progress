@@ -6,7 +6,7 @@ Configured via env vars (see docker-compose.yml / README):
       default http://localhost:8000/auth/google/callback
   CALENDAR_TZ — timezone slots are entered in (default America/Chicago);
       Google returns UTC, we convert before comparing to naive slot times.
-  GOOGLE_SYNC_DAYS — sync window limit, default 30, hard cap 60.
+  GOOGLE_SYNC_DAYS — sync window limit, default 60, hard cap 120.
 """
 
 import base64
@@ -24,7 +24,7 @@ REDIRECT_URI = os.environ.get(
 )
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 CAL_TZ = ZoneInfo(os.environ.get("CALENDAR_TZ", "America/Chicago"))
-SYNC_DAYS = min(int(os.environ.get("GOOGLE_SYNC_DAYS", "30")), 60)
+SYNC_DAYS = min(int(os.environ.get("GOOGLE_SYNC_DAYS", "60")), 120)
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"

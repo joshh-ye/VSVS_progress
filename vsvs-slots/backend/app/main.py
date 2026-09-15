@@ -1,13 +1,18 @@
+import logging
 import time
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import OperationalError
 
-from .database import Base, engine
-from .routers import auth_routes, availability_routes, slot_routes
+from . import migrate, seed
+from .database import Base, SessionLocal, engine
+from .routers import auth_routes, availability_routes, control_routes, section_routes, student_routes
 
-app = FastAPI(title="VSVS Slots", version="0.1.0")
+log = logging.getLogger("vsvs")
+logging.basicConfig(level=logging.INFO)
+
+app = FastAPI(title="VSVS Volunteer Scheduling", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,19 +22,29 @@ app.add_middleware(
 )
 
 app.include_router(auth_routes.router)
-app.include_router(slot_routes.router)
+app.include_router(section_routes.router)
 app.include_router(availability_routes.router)
+app.include_router(student_routes.router)
+app.include_router(control_routes.router)
 
 
 @app.on_event("startup")
 def init_db():
     for attempt in range(30):
         try:
+            changes = migrate.upgrade(engine)
             Base.metadata.create_all(engine)
-            return
+            break
         except OperationalError:
             time.sleep(1)
-    raise RuntimeError("Database never became reachable")
+    else:
+        raise RuntimeError("Database never became reachable")
+    if changes:
+        log.info("schema upgraded: %s", ", ".join(changes))
+    with SessionLocal() as db:
+        seed.ensure_control(db)
+        if seed.seed_demo(db):
+            log.info("seeded demo data")
 
 
 @app.get("/health")

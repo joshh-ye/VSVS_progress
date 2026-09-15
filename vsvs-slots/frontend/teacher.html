@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VSVS — Teachers</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><rect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%232b4c9b%27/><text x=%2750%27 y=%2768%27 font-size=%2752%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27sans-serif%27 font-weight=%27700%27>V</text></svg>">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="topbar hidden" id="topbar"><div class="inner">
+  <a class="brand" href="#"><span class="mark"></span><span>VSVS Volunteer Scheduling <small>Teacher</small></span></a>
+  <span class="spacer"></span><span class="user" id="whoami"></span><button class="ghost sm" onclick="logout()">Log out</button>
+</div></div>
+<main id="app" class="narrow"></main>
+<script src="common.js"></script>
+<script>
+const app = document.getElementById("app");
+let view = "login";
+
+function render() {
+  if (!auth) { document.getElementById("topbar").classList.add("hidden"); return view === "activate" ? activateView() : loginView(); }
+  if (auth.user.role !== "teacher") return redirectToRoleHome(auth.user.role);
+  document.getElementById("topbar").classList.remove("hidden");
+  document.getElementById("whoami").textContent = auth.user.name;
+  dashboard();
+}
+
+function loginView() {
+  app.innerHTML = `<div class="authwrap"><div class="card authcard">
+    <div class="brandbig"><span class="mark"></span><div><h1>Teacher sign-in</h1><div class="muted small">For partner-school teachers hosting VSVS visits</div></div></div>
+    <form onsubmit="return doLogin(event)">
+      <label class="field">Email<input id="email" type="email" required></label>
+      <label class="field">Password<input id="pw" type="password" required></label>
+      <button class="big" type="submit">Log in</button><div class="err" id="err"></div>
+    </form>
+    <div class="foot">Have a passcode from VSVS? <a href="#" onclick="view='activate';render();return false">Activate your teacher account</a></div>
+    <div class="foot tiny">Vanderbilt student? <a href="index.html">Go to the student site</a></div>
+  </div></div>`;
+}
+function activateView() {
+  app.innerHTML = `<div class="authwrap"><div class="card authcard">
+    <div class="brandbig"><span class="mark"></span><div><h1>Activate teacher account</h1><div class="muted small">Use the email and passcode VSVS gave you</div></div></div>
+    <form onsubmit="return doActivate(event)">
+      <label class="field">Full name<input id="name" required></label>
+      <label class="field">Email (as registered with VSVS)<input id="email" type="email" required></label>
+      <label class="field">Passcode from VSVS<input id="code" required autocomplete="off"></label>
+      <label class="field">Choose a password<input id="pw" type="password" minlength="8" required></label>
+      <label class="field">Confirm password<input id="pw2" type="password" required></label>
+      <button class="big" type="submit">Activate</button><div class="err" id="err"></div>
+    </form>
+    <div class="foot">Already activated? <a href="#" onclick="view='login';render();return false">Log in</a></div>
+  </div></div>`;
+}
+const v = id => document.getElementById(id).value.trim();
+window.doLogin = async (ev) => { ev.preventDefault(); try { const r = await api("/auth/login", { method: "POST", body: { email: v("email"), password: v("pw") } }); if (r.user.role !== "teacher") { document.getElementById("err").textContent = "This sign-in is for teachers. Students should use the student site."; return false; } setAuth(r); render(); } catch (e) { document.getElementById("err").textContent = e.message; } return false; };
+window.doActivate = async (ev) => { ev.preventDefault(); if (v("pw") !== v("pw2")) { document.getElementById("err").textContent = "Passwords do not match."; return false; }
+  try { const r = await api("/auth/teacher/register", { method: "POST", body: { name: v("name"), email: v("email"), password: v("pw"), confirm_password: v("pw2"), passcode: v("code") } }); setAuth(r); render(); } catch (e) { document.getElementById("err").textContent = e.message; } return false; };
+
+async function dashboard() {
+  app.innerHTML = `<div class="loading"><span class="spinner"></span> Loading…</div>`;
+  let mine; try { mine = await api("/sections/mine"); } catch (e) { app.innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; return; }
+  const lastSchool = mine.length ? mine[mine.length - 1].school : "";
+  const today = isoDate(new Date());
+  const groups = {}; for (const s of mine) (groups[s.day] ||= []).push(s);
+  app.innerHTML = `<div class="card"><h1>Welcome, ${esc(auth.user.name)}</h1><p class="muted">Add the class sections you'd like VSVS volunteers for. Vanderbilt students sign up against their calendars and VSVS assigns a team for each section.</p></div>
+  <div class="card"><h2>Add a class section</h2>
+    <form onsubmit="return createSection(event)" class="stack">
+      <div class="grid2">
+        <label class="field">School<input id="school" value="${esc(lastSchool)}" placeholder="Jefferson Middle School" required></label>
+        <label class="field">Section name<input id="name" placeholder="7th Grade Science — Section 1" required></label>
+        <label class="field">Date<input id="day" type="date" min="${today}" required></label>
+        <label class="field">Location / room<input id="location" placeholder="Room 201"></label>
+        <label class="field">Start time<input id="start" type="time" value="10:00" required></label>
+        <label class="field">End time<input id="end" type="time" value="11:00" required></label>
+        <label class="field">Volunteers needed<input id="capacity" type="number" min="1" max="50" value="4" required></label>
+        <label class="field">Notes for volunteers<input id="notes" placeholder="Optional — e.g. park in the front lot"></label>
+      </div>
+      <div class="row"><button type="submit">Add section</button><span class="err" id="err" style="margin:0"></span></div>
+    </form></div>
+  <div class="card"><h2>Your sections</h2>
+    ${mine.length ? Object.keys(groups).map(d => `<h3 style="margin-top:14px">${fmtLongDate(d)}</h3>${groups[d].map(secCard).join("")}`).join("") : `<div class="emptystate"><div class="ico">🏫</div>No sections yet — add your first one above.</div>`}
+  </div>`;
+}
+function secCard(s) {
+  const people = s.assigned.map(a => `<div class="person">${esc(a.student.name)} <span class="em">${esc(a.student.email)}</span>${s.team_leader && s.team_leader.id === a.student.id ? `<span class="chip lead">Team leader</span>` : ""}</div>`).join("");
+  return `<div class="opp">
+    <div><div class="title">${esc(s.name)} <span class="badge ${s.fill_status}">${s.assigned_count} / ${s.capacity} assigned${s.fill_status === "needs" ? ` · needs ${s.open_spots}` : s.fill_status === "empty" ? " · no volunteers yet" : " ✓"}</span></div>
+      <div class="meta"><span>${fmtRange(s.start_time, s.end_time)}</span>${s.location ? `<span>${esc(s.location)}</span>` : ""}<span>${esc(s.school)}</span></div>
+      ${s.team_leader ? `<div class="note leader">★ Team leader: ${esc(s.team_leader.name)} (${esc(s.team_leader.email)})</div>` : `<div class="note muted">Team leader not assigned yet</div>`}
+      ${people ? `<div style="margin-top:8px">${people}</div>` : ""}
+      ${s.waitlist_count ? `<div class="note muted">${s.waitlist_count} on waitlist</div>` : ""}
+    </div>
+    <div class="actions"><button class="danger sm" onclick="delSection(${s.id})">Delete</button></div></div>`;
+}
+window.createSection = async (ev) => {
+  ev.preventDefault();
+  try {
+    await api("/sections", { method: "POST", body: { school: v("school"), name: v("name"), day: v("day"), start_time: v("start"), end_time: v("end"), capacity: +v("capacity"), location: v("location"), notes: v("notes") } });
+    toast("Section added."); dashboard();
+  } catch (e) { document.getElementById("err").textContent = e.message; }
+  return false;
+};
+window.delSection = async (id) => { if (!confirm("Delete this section? Assigned volunteers will be released and re-matched.")) return; try { await api(`/sections/${id}`, { method: "DELETE" }); toast("Section deleted."); dashboard(); } catch (e) { toast(e.message, true); } };
+render();
+</script>
+</body>
+</html>

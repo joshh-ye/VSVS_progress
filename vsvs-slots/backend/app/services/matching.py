@@ -1,134 +1,145 @@
-"""Reshuffle engine.
+"""Matching engine.
 
-Solves volunteer placement as bipartite matching with slot capacities
-(equivalent to max-flow) instead of a greedy pass. When a slot fills up,
-a waitlisted volunteer can still be placed if some confirmed volunteer in
-that slot can be moved to another slot they are free for — that is exactly
+Solves student placement as bipartite matching with section capacities
+(equivalent to max-flow) instead of a greedy pass. When a section fills up,
+a waitlisted student can still be placed if some assigned student in that
+section can be moved to another section they are free for — that is exactly
 an augmenting path, and this finds them recursively.
 
-Current confirmed signups seed the initial matching, so the algorithm only
-moves people when a move creates room for someone otherwise unplaceable.
+Current assignments seed the initial matching, so the algorithm only moves
+people when a move creates room for someone otherwise unplaceable.
+
+Manual assignments (Signup.locked) are fixed points: they are seeded first
+and never relocated, which is what makes control-side overrides safe.
 """
 
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from ..models import Availability, Signup, SignupStatus, Slot, User
+from ..models import Availability, ClassSection, Signup, SignupStatus, User
 
 
-def volunteer_free_for(availabilities: list[Availability], slot: Slot) -> bool:
-    start = datetime.combine(slot.day, slot.start_time)
-    end = datetime.combine(slot.day, slot.end_time)
+def student_free_for(availabilities: list[Availability], section: ClassSection) -> bool:
+    start = datetime.combine(section.day, section.start_time)
+    end = datetime.combine(section.day, section.end_time)
     return any(a.start <= start and a.end >= end for a in availabilities)
 
 
 def _try_place(
-    vol_id: int,
+    student_id: int,
     edges: dict[int, list[int]],
-    slot_load: dict[int, int],
+    load: dict[int, int],
     capacity: dict[int, int],
     assignment: dict[int, int],
-    visited_slots: set[int],
+    locked: set[int],
+    visited: set[int],
 ) -> bool:
-    """Find an augmenting path placing vol_id, possibly relocating others."""
-    for slot_id in edges.get(vol_id, []):
-        if slot_id in visited_slots:
+    """Find an augmenting path placing student_id, possibly relocating others."""
+    for section_id in edges.get(student_id, []):
+        if section_id in visited:
             continue
-        visited_slots.add(slot_id)
-        if slot_load[slot_id] < capacity[slot_id]:
-            assignment[vol_id] = slot_id
-            slot_load[slot_id] += 1
+        visited.add(section_id)
+        if load[section_id] < capacity[section_id]:
+            assignment[student_id] = section_id
+            load[section_id] += 1
             return True
-        # Slot is full: try to relocate one of its current occupants.
+        # Section is full: try to relocate one of its (movable) occupants.
         for other, s in list(assignment.items()):
-            if s != slot_id:
+            if s != section_id or other in locked:
                 continue
-            slot_load[slot_id] -= 1
+            load[section_id] -= 1
             del assignment[other]
-            if _try_place(other, edges, slot_load, capacity, assignment, visited_slots):
-                assignment[vol_id] = slot_id
-                slot_load[slot_id] += 1
+            if _try_place(other, edges, load, capacity, assignment, locked, visited):
+                assignment[student_id] = section_id
+                load[section_id] += 1
                 return True
-            assignment[other] = slot_id
-            slot_load[slot_id] += 1
+            assignment[other] = section_id
+            load[section_id] += 1
     return False
 
 
-def reshuffle(db: Session) -> dict:
-    slots = db.query(Slot).all()
+def run_matching(db: Session) -> dict:
+    sections = db.query(ClassSection).all()
     signups = db.query(Signup).all()
 
-    capacity = {s.id: s.capacity for s in slots}
-    slot_load: dict[int, int] = {s.id: 0 for s in slots}
+    capacity = {s.id: s.capacity for s in sections}
+    load: dict[int, int] = {s.id: 0 for s in sections}
 
-    # Every volunteer with any signup wants a seat; edges = slots whose full
-    # window fits inside one of their free windows.
-    vol_ids = {su.volunteer_id for su in signups}
-    volunteers = db.query(User).filter(User.id.in_(vol_ids)).all() if vol_ids else []
+    student_ids = {su.student_id for su in signups}
+    students = db.query(User).filter(User.id.in_(student_ids)).all() if student_ids else []
     avail = {
         v.id: db.query(Availability).filter(Availability.volunteer_id == v.id).all()
-        for v in volunteers
+        for v in students
     }
-    edges: dict[int, list[int]] = {}
     wanted: dict[int, set[int]] = {}
     for su in signups:
-        wanted.setdefault(su.volunteer_id, set()).add(su.slot_id)
-    for v in volunteers:
-        # A volunteer may be moved to any slot they are free for, not just
-        # ones they clicked — that is the whole point of reshuffling. Slots
-        # they explicitly signed up for count as free even without
-        # availability data (the click is the availability claim).
-        edges[v.id] = [
-            s.id
-            for s in slots
-            if s.id in wanted.get(v.id, set()) or volunteer_free_for(avail.get(v.id, []), s)
-        ]
-        # Prefer explicitly chosen slots first so stable choices win.
-        edges[v.id].sort(key=lambda sid: (sid not in wanted.get(v.id, set()), sid))
+        wanted.setdefault(su.student_id, set()).add(su.section_id)
 
-    # Seed with current confirmed assignments (stability), then augment for
-    # everyone unplaced, most-constrained first.
+    edges: dict[int, list[int]] = {}
+    for v in students:
+        # A student may be moved to any section they are free for, not just
+        # ones they requested — that is the point of reshuffling. Sections
+        # they explicitly requested count as free even without calendar data
+        # (the request is the availability claim).
+        requested = wanted.get(v.id, set())
+        edges[v.id] = [
+            s.id for s in sections if s.id in requested or student_free_for(avail.get(v.id, []), s)
+        ]
+        # Prefer explicitly requested sections so stable choices win.
+        edges[v.id].sort(key=lambda sid: (sid not in requested, sid))
+
+    # Seed: locked (manual) assignments first — they are immovable — then
+    # current automatic assignments for stability.
     assignment: dict[int, int] = {}
+    locked: set[int] = set()
     for su in signups:
-        if su.status == SignupStatus.confirmed and su.volunteer_id not in assignment:
-            if slot_load[su.slot_id] < capacity[su.slot_id]:
-                assignment[su.volunteer_id] = su.slot_id
-                slot_load[su.slot_id] += 1
+        if su.locked and su.status == SignupStatus.assigned:
+            assignment[su.student_id] = su.section_id
+            load[su.section_id] += 1
+            locked.add(su.student_id)
+    for su in signups:
+        if su.status == SignupStatus.assigned and su.student_id not in assignment:
+            if load[su.section_id] < capacity[su.section_id]:
+                assignment[su.student_id] = su.section_id
+                load[su.section_id] += 1
 
     before = dict(assignment)
-    unplaced = [v.id for v in volunteers if v.id not in assignment]
-    unplaced.sort(key=lambda vid: len(edges.get(vid, [])))
+    unplaced = [v.id for v in students if v.id not in assignment]
+    unplaced.sort(key=lambda vid: len(edges.get(vid, [])))  # most constrained first
     for vid in unplaced:
-        _try_place(vid, edges, slot_load, capacity, assignment, set())
+        _try_place(vid, edges, load, capacity, assignment, locked, set())
 
     # Write results back to signup rows.
-    names = {v.id: v.name for v in volunteers}
-    slot_titles = {s.id: f"{s.title} {s.day} {s.start_time:%H:%M}" for s in slots}
+    names = {v.id: v.name for v in students}
+    labels = {s.id: f"{s.school} · {s.name} ({s.day:%b %-d} {s.start_time:%-I:%M %p})" for s in sections}
     moved, promoted, still_waitlisted = [], [], []
 
-    by_vol: dict[int, list[Signup]] = {}
+    by_student: dict[int, list[Signup]] = {}
     for su in signups:
-        by_vol.setdefault(su.volunteer_id, []).append(su)
+        by_student.setdefault(su.student_id, []).append(su)
 
-    for vid, sus in by_vol.items():
+    for vid, sus in by_student.items():
         target = assignment.get(vid)
         if target is None:
             for su in sus:
                 su.status = SignupStatus.waitlisted
             still_waitlisted.append(names[vid])
             continue
-        if not any(su.slot_id == target for su in sus):
-            db.add(Signup(slot_id=target, volunteer_id=vid, status=SignupStatus.confirmed))
+        if not any(su.section_id == target for su in sus):
+            db.add(Signup(section_id=target, student_id=vid, status=SignupStatus.assigned))
         for su in sus:
-            su.status = (
-                SignupStatus.confirmed if su.slot_id == target else SignupStatus.waitlisted
-            )
+            su.status = SignupStatus.assigned if su.section_id == target else SignupStatus.waitlisted
         prev = before.get(vid)
         if prev is None:
-            promoted.append(f"{names[vid]} → {slot_titles[target]}")
+            promoted.append(f"{names[vid]} → {labels[target]}")
         elif prev != target:
-            moved.append(f"{names[vid]}: {slot_titles[prev]} → {slot_titles[target]}")
+            moved.append(f"{names[vid]}: {labels[prev]} → {labels[target]}")
+
+    # A team leader who is no longer assigned to their section loses the role.
+    for s in sections:
+        if s.team_leader_id is not None and assignment.get(s.team_leader_id) != s.id:
+            s.team_leader_id = None
 
     db.commit()
     return {
@@ -137,3 +148,7 @@ def reshuffle(db: Session) -> dict:
         "still_waitlisted": still_waitlisted,
         "placed_total": len(assignment),
     }
+
+
+# Backwards-compatible alias used by older call sites / tests.
+reshuffle = run_matching
