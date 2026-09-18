@@ -3,39 +3,52 @@ from applicants.partners import Partners
 
 
 class PartnerDataUploader(AbstractDataUploader):
-    def __init__(self, individual_volunteers: list):
-        """ This uploads partner data from csv/excel file into Partner objects"""
+    def __init__(self, individual_volunteers: list, filename: str = None):
+        """Uploads partner requests from partners.csv into Partners objects.
 
-        super().__init__("Partners")
+        Two people who each list the other end up in one group; a person who
+        appears in several requests is kept in the largest group that can be
+        resolved against the volunteer list.
+        """
+
+        super().__init__("partners", filename)
         self.individuals = individual_volunteers
+        self.by_email = {v.email.lower(): v for v in individual_volunteers}
         self.partners_not_found = []
+        self.requests = []
         self.import_data()
+        self.build_groups()
 
-
-        
     def process_row_data(self, row: dict):
-        """ Process row data from csv/excel file into Partner objects."""
+        number_of_partners = int(float(row['Number of Partners'] or 0))
+        emails = [row['Email Address'].strip().lower()]
+        for i in range(2, max(number_of_partners, 2) + 1):
+            email = (row.get(f'Group Member #{i}') or '').strip().lower()
+            if email:
+                emails.append(email)
 
-        number_of_partners = int(row['Number of Partners'])
-        partner_emails = [row['Email Address'].lower()]
+        members = []
+        for email in emails:
+            if email in self.by_email and self.by_email[email] not in members:
+                members.append(self.by_email[email])
+        missing = [e for e in emails if e not in self.by_email]
+        if missing:
+            self.partners_not_found.append((emails[0], missing))
+        if len(members) > 1:
+            self.requests.append(members)
 
-        # add all the partners' emails to the list 'partner_emails'
-        for i in range(1, number_of_partners): 
-            partner_email = row[f'Group Member #{i + 1}'].lower()
-            partner_emails.append(partner_email)
+    def report_import(self):
+        pass  # reported by build_groups once the groups are resolved
 
-        # create a list of volunteers that are in the partner group
-        group = [volunteer for volunteer in self.individuals if (volunteer.email in partner_emails)]
-
-        # Remove duplicate volunteers
-        for partner in group:
-            for partnered in self.applicants:
-                if partner in partnered.members and len(group) > 1:
-                    print(f'{partner.email} was in 2 groups. One deleted.')
-                    self.applicants.remove(partnered)
-
-        if len(group) > 1:
-            self.applicants.append(Partners(group))
-        
-        if len(group) < number_of_partners:
-            self.partners_not_found.append(partner_emails)
+    def build_groups(self):
+        if self.filename is None:
+            return
+        claimed = set()
+        # Largest requests first so a 3-person request wins over a 2-person subset.
+        for members in sorted(self.requests, key=len, reverse=True):
+            members = [m for m in members if m not in claimed]
+            if len(members) > 1:
+                self.applicants.append(Partners(members))
+                claimed.update(members)
+        print(f"Partner groups formed: {len(self.applicants)} "
+              f"({len(self.partners_not_found)} requests named someone not in the volunteer list)")

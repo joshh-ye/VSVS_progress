@@ -2,3 +2,21 @@
 *__pycache__/
 .vs/
 .DS_Store
+
+# Secrets / local config
+.env
+.env.*
+*.pem
+*.key
+
+# Real applicant data and sorter output (names, emails, phones,
+# availability, student accommodation notes). Test fixtures and the
+# correct_data_templates examples stay tracked.
+*.xlsx
+data/*.csv
+data/teacher_overrides.json
+!data/correct_data_templates/
+results/
+vsvs_scheduler/results/
+data_template/*.csv
+data_template/correct_data_templates/

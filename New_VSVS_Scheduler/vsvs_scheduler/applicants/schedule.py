@@ -1,136 +1,92 @@
-
 from datetime import timedelta, datetime
-from .classroom import Classroom
+from .classroom import Classroom, WEEKDAYS
 
 
 class Schedule:
-    def __init__(self, raw_schedule: list) -> None:
-        """ Initializes the schedule object """
+    """A volunteer's availability as a set of 15-minute slots per weekday.
 
-        self.first_time = datetime.strptime("7:15", "%H:%M")
-        self.last_time = datetime.strptime("17:15", "%H:%M")
+    raw_schedule is the list of availability cells from the sign-up form, one
+    per 15-minute block starting at first_time ("7:15"), each holding the days
+    the volunteer is free in that block ("Monday, Wednesday" or "").
+    """
 
-        # schedule for each day of the week
-        self.Monday = {}
-        self.Tuesday = {}
-        self.Wednesday = {}
-        self.Thursday = {}
+    SLOT_MINUTES = 15
 
-        self.processed_schedule = {'Monday': self.Monday, 
-                                   'Tuesday': self.Tuesday, 
-                                   'Wednesday': self.Wednesday, 
-                                   'Thursday': self.Thursday}
+    def __init__(self, raw_schedule: list, first_time: str = "7:15") -> None:
+        self.first_time = datetime.strptime(first_time, "%H:%M")
+        self.slot = timedelta(minutes=self.SLOT_MINUTES)
+        self.slots = {day: set() for day in WEEKDAYS}
 
-        self.process_raw_schedule(raw_schedule)
+        current = self.first_time
+        for cell in raw_schedule:
+            for day in (cell or "").split(","):
+                day = day.strip()
+                if day in self.slots:
+                    self.slots[day].add(current)
+            current += self.slot
+        self.last_time = current
 
-    
+    # --- per-day views kept for the report writer (sorted start times) ---
+    @property
+    def Monday(self):
+        return sorted(self.slots["Monday"])
 
-    def process_raw_schedule(self, raw_schedule: list) -> dict:
-        """ Processes the raw schedule into a dictionary of the form {day: {time: duration}} """
+    @property
+    def Tuesday(self):
+        return sorted(self.slots["Tuesday"])
 
-        availability = {'Monday': [], 'Tuesday': [], 'Wednesday': [], 'Thursday': []}
-        current_time = self.first_time
-        idx = 0
+    @property
+    def Wednesday(self):
+        return sorted(self.slots["Wednesday"])
 
+    @property
+    def Thursday(self):
+        return sorted(self.slots["Thursday"])
 
-        while current_time < self.last_time:
-            for day in raw_schedule[idx].split(', '): 
-                if day == "": 
-                    continue
-                availability[day].append(current_time)
-            
-            current_time += timedelta(minutes=15)  # look at the next 15 minute time block
-            idx += 1  
+    def total_slots(self) -> int:
+        return sum(len(s) for s in self.slots.values())
 
-        self.find_free_time_duration(availability)
+    def _align_down(self, moment: datetime) -> datetime:
+        offset = (moment - self.first_time).total_seconds() // 60
+        offset -= offset % self.SLOT_MINUTES
+        return self.first_time + timedelta(minutes=offset)
 
+    def _align_up(self, moment: datetime) -> datetime:
+        aligned = self._align_down(moment)
+        return aligned if aligned == moment else aligned + self.slot
 
+    def can_make_class(self, classroom: Classroom, weekday: str = None) -> bool:
+        """True if every 15-minute slot from (class start - travel) to (class end + travel)
+        is marked available on the given weekday (defaults to the classroom's current day)."""
 
-    def find_free_time_duration(self, availability: dict):
-        """ Finds the duration of free time for each time block in the schedule """
+        weekday = weekday or classroom.weekday
+        day_slots = self.slots.get(weekday)
+        if not day_slots:
+            return False
 
-        for day, day_availability in availability.items(): 
+        start, end = classroom.required_window()
+        current = self._align_down(start)
+        end = self._align_up(end)
+        if current < self.first_time or end > self.last_time:
+            return False
+        while current < end:
+            if current not in day_slots:
+                return False
+            current += self.slot
+        return True
 
-            # if the volunteer is not available on that day, skip the day
-            if day_availability == []: 
-                continue
+    def can_make_class_any_day(self, classroom: Classroom) -> list:
+        """The classroom's candidate weekdays on which this schedule works."""
+        return [day for day in classroom.candidate_days() if self.can_make_class(classroom, day)]
 
-            # schedule for the day
-            day_schedule = self.processed_schedule[day]
+    def explain_mismatch(self, classroom: Classroom, weekday: str = None):
+        """Diagnostic helper: None if the schedule works, otherwise a short reason."""
 
-            idx = 0 # index of the current time block
-            current_time = day_availability[idx] # current time block
-            time_available = 0
-           
-
-            # while there are still time blocks to look at
-            while (idx + 2) <= len(day_availability) :
-                # time block being tracked for availability
-                time_being_tracked_for_availability = day_availability[idx]
-
-                # if the next time block is 15 minutes after the current time block, add 15 minutes to the time available
-                while (idx + 2) <= len(day_availability) and day_availability[idx + 1] == current_time + timedelta(minutes=15):
-                    time_available += 15 
-                    idx += 1
-                    current_time += timedelta(minutes=15)
-                    
-                # if the next time block is not 15 minutes after the current time block, add the time available to the schedule
-                time_available += 15
-                day_schedule[time_being_tracked_for_availability] = time_available
-                time_available = 0 
-                idx += 1
-                current_time += timedelta(minutes=15)
-
-
-                
-    def can_make_class(self, classroom: Classroom):
-        """ Returns True if the volunteer can make the class, False otherwise."""
-
-        # Standardize the start time to the nearest 15 minute interval
-        time_deviation = classroom.start_time.minute % 15
-        if time_deviation != 0:
-            start_time = classroom.start_time - timedelta(minutes=time_deviation)
-        else:
-            start_time = classroom.start_time
-
-        # Volunteer schedule for the day of the class
-        weekday_schedule = self.processed_schedule[classroom.weekday]
-
-        if start_time in weekday_schedule:
-            return weekday_schedule[start_time] >= classroom.duration()
-        
-        available_times = list(weekday_schedule.keys())
-
-        # check if there is a time block that begins before the start time 
-        if len(weekday_schedule) >= 1 and available_times[0] < start_time:
-            idx = 0
-            while idx < len(weekday_schedule) and available_times[idx] < start_time:
-                curr_time = available_times[idx]
-                # time required to make the class
-                time_required = ((start_time - curr_time).seconds/60) + classroom.duration()
-                if weekday_schedule[curr_time] >= time_required:
-                    return True
-                idx += 1
-
-        return False
-
-
-
-    def explain_mismatch(self, classroom: Classroom):
-        """ Diagnostic helper: returns None if the schedule can make the class,
-        otherwise a short human-readable reason it can't. Does not consider
-        classroom capacity -- purely a schedule-overlap check, for telling
-        "no compatible time" apart from "ran out of room" during diagnostics. """
-
-        if self.can_make_class(classroom):
+        weekday = weekday or classroom.weekday
+        if self.can_make_class(classroom, weekday):
             return None
-
-        weekday_schedule = self.processed_schedule[classroom.weekday]
-        if not weekday_schedule:
-            return f"no availability on {classroom.weekday}"
-
-        return (f"available on {classroom.weekday} but no free block long enough "
-                f"for {classroom.duration():.0f} min (class length + travel time)")
-
-
-
+        if not self.slots.get(weekday):
+            return f"no availability on {weekday}"
+        start, end = classroom.required_window()
+        return (f"available on {weekday} but not free for the whole "
+                f"{start.strftime('%I:%M %p')}-{end.strftime('%I:%M %p')} window (class + travel)")

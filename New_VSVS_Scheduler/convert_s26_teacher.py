@@ -1,22 +1,47 @@
 """
-Converts S26 Teacher App Data Excel file to the tea_PADDED.csv format
-expected by the VSVS Scheduler (ClassDataUploader).
+Converts the "VSVS Teacher Application" Excel export (Microsoft Forms) into
+the classrooms.csv format expected by the VSVS Scheduler (ClassDataUploader).
 
 Usage:
-    python convert_s26_teacher.py [input.xlsx] [output.csv]
+    python convert_s26_teacher.py [input.xlsx] [output.csv] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+                                  [--overrides data/teacher_overrides.json]
 
 Defaults:
-    input:  S26 Teacher App Data.xlsx
-    output: data/tea_PADDED.csv
+    input:      data/VSVS Teacher Application.xlsx
+    output:     data/classrooms.csv
+    window:     2026-05-01 .. 2026-09-30  (teachers apply over the summer for the fall cycle)
+    overrides:  data/teacher_overrides.json
+
+Scheduling policy this implements
+---------------------------------
+1. Every class period a teacher lists gets its own VSVS team. One teacher row
+   in the export becomes N classroom rows for the scheduler (one per period),
+   each with its own start/end time.
+2. The sorter cannot reason about "these times on X day, those times on Y day"
+   (A/B or block schedules), "8:15 or 11:00", or several periods typed into one
+   cell. IT has to decide on ONE concrete schedule for every team requested.
+   This script:
+     * auto-splits a cell like "10:10, 11:25, 1:20" / "11:20, 12:30, 2:30" into
+       separate periods when the counts line up with the requested class count,
+     * otherwise takes the first time it can find and prints a loud
+       "NEEDS IT DECISION" warning listing the raw text,
+     * and applies data/teacher_overrides.json, where IT records the decision
+       (exact periods and/or the days that schedule is valid on) so the export
+       can be re-converted at any time without re-editing the csv by hand.
 """
 
 import sys
 import csv
+import json
 import re
+import os
+from datetime import datetime
 import openpyxl
 
 
-# --- S26 Excel column indices ---
+# --- Excel column indices (0-based) ---
+S26_START_TIME_COL = 1  # submission "Start time", used to select the cycle
+S26_PROGRAM = 17
 S26_TITLE = 43
 S26_TEACHER_NAME = 44
 S26_TEACHER_EMAIL = 45
@@ -25,6 +50,7 @@ S26_SCHOOL_PHONE = 47
 S26_SCHOOL_EXT = 48
 S26_DAY_PREF = 52
 S26_GRADE = 53
+S26_NOTES = 54
 S26_NUM_CLASSES = 55
 
 # Schools can come from one of several columns depending on type
@@ -33,26 +59,39 @@ S26_SCHOOL_NON_DAVIDSON = 7
 S26_SCHOOL_DAVIDSON_PRIV = 8
 S26_SCHOOL_CUSTOM = 9
 
-# Per-class columns: (start_time, end_time, num_students)
+# Per-class columns: (start_time, end_time, num_students, info)
 S26_CLASS_COLS = [
-    (56, 57, 58),   # Class 1
-    (61, 62, 63),   # Class 2
-    (66, 67, 68),   # Class 3
-    (71, 72, 73),   # Class 4
-    (76, 77, 78),   # Class 5
-    (81, 82, 83),   # Class 6
+    (56, 57, 58, 59),   # Class 1
+    (61, 62, 63, 64),   # Class 2
+    (66, 67, 68, 69),   # Class 3
+    (71, 72, 73, 74),   # Class 4
+    (76, 77, 78, 79),   # Class 5
+    (81, 82, 83, 84),   # Class 6
 ]
+MAX_CLASSES = 6
+
+LOCAL_CLASSROOM_PROGRAM = "VSVS Local Classroom Program"
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday"]
+
+DEFAULT_INPUT = "data/VSVS Teacher Application.xlsx"
+DEFAULT_OUTPUT = "data/classrooms.csv"
+DEFAULT_OVERRIDES = "data/teacher_overrides.json"
+DEFAULT_WINDOW_START = "2026-05-01"
+DEFAULT_WINDOW_END = "2026-09-30"
+
+TIME_RE = re.compile(r'(\d{1,2})[:.](\d{2})\s*(am|pm|a\.m\.|p\.m\.)?', re.IGNORECASE)
+AMBIGUOUS_RE = re.compile(r'\b(or|and|mon|tue|wed|thu|fri|monday|tuesday|wednesday|thursday|friday|depends)\b',
+                          re.IGNORECASE)
 
 
 def build_output_headers():
-    """Build the 179-column header list matching tea_PADDED.csv format."""
+    """Build the header list matching the classrooms.csv format."""
     headers = [
         "Timestamp", "Email Address", "Preferred Title", "Name",
         "Cell Phone Number", "Alternate Contact", "School",
         "School Phone Number", "School Extension Number", "Number of Classes",
     ]
-    # For each total (1-6), for each class in that total, add 8 columns
-    for total in range(1, 7):
+    for total in range(1, MAX_CLASSES + 1):
         for class_num in range(1, total + 1):
             tag = f"Class {class_num} of {total}"
             headers.append(f"Grade ({tag})")
@@ -62,11 +101,7 @@ def build_output_headers():
             headers.append(f"Days ({tag}) [4th Preference]")
             headers.append(f"Start Time ({tag})")
             headers.append(f"End Time ({tag})")
-            # Note: tea_PADDED has an extra space in "Number of Students  (Class 1 of 3)"
-            if tag == "Class 1 of 3":
-                headers.append(f"Number of Students  ({tag})")
-            else:
-                headers.append(f"Number of Students ({tag})")
+            headers.append(f"Number of Students ({tag})")
     headers.append("Are there any important things we need to know about your classes or your school?")
     return headers
 
@@ -74,183 +109,256 @@ def build_output_headers():
 OUTPUT_HEADERS = build_output_headers()
 
 
-def normalize_time(raw_time):
-    """Parse various S26 time formats into 'HH:MM:SS AM/PM' format.
+def clean(value, default=""):
+    if value is None:
+        return default
+    text = str(value).strip()
+    return default if text in ("", "None") else text
 
-    Handles: '8:55 AM', '8:15', '1:00 pm', '09:40', '8:55am',
-             and freetext like 'M,Tu,F 8:55, TH 9:40' (extracts first time).
 
-    Returns normalized string or None if unparseable.
-    """
-    if raw_time is None:
-        return None
-
-    raw = str(raw_time).strip()
-    if not raw:
-        return None
-
-    # Try to extract the first time pattern from the string
-    # Match patterns like: 8:55 AM, 8:55am, 08:55, 8:55
-    match = re.search(r'(\d{1,2}):(\d{2})\s*(am|pm|AM|PM)?', raw)
-    if not match:
-        print(f"  WARNING: Could not parse time: {repr(raw)}")
-        return None
-
-    hour = int(match.group(1))
-    minute = int(match.group(2))
-    ampm = match.group(3)
-
+def format_time(hour, minute, ampm):
+    """Return 'HH:MM:SS AM/PM' for a parsed time; infers AM/PM for school hours."""
     if ampm:
-        ampm = ampm.upper()
+        ampm = ampm.replace(".", "").upper()
+    elif hour == 12 or 1 <= hour <= 6:
+        ampm = "PM"
     else:
-        # Infer AM/PM from hour (school hours: 7-11 = AM, 12 = PM, 1-6 = PM)
-        if 7 <= hour <= 11:
-            ampm = "AM"
-        elif hour == 12:
-            ampm = "PM"
-        elif 1 <= hour <= 6:
-            ampm = "PM"
-        else:
-            ampm = "AM"
-
-    # Format as HH:MM:SS AM/PM
+        ampm = "AM"
     return f"{hour:02d}:{minute:02d}:00 {ampm}"
 
 
+def find_times(raw):
+    """All 'HH:MM:SS AM/PM' times found in a free-text cell, in order."""
+    return [format_time(int(h), int(m), ap) for h, m, ap in TIME_RE.findall(raw)]
+
+
+def is_ambiguous(raw):
+    return bool(AMBIGUOUS_RE.search(raw))
+
+
 def get_school(row):
-    """Extract school name from whichever S26 column has it."""
-    for col in [S26_SCHOOL_MNPS, S26_SCHOOL_NON_DAVIDSON,
-                S26_SCHOOL_DAVIDSON_PRIV, S26_SCHOOL_CUSTOM]:
-        if row[col] is not None and str(row[col]).strip():
-            return str(row[col]).strip()
+    for col in [S26_SCHOOL_MNPS, S26_SCHOOL_NON_DAVIDSON, S26_SCHOOL_DAVIDSON_PRIV, S26_SCHOOL_CUSTOM]:
+        if clean(row[col]):
+            return clean(row[col])
     return ""
 
 
 def normalize_grade(raw_grade):
-    """Convert '7th Grade' → '7th', or pass through as-is."""
-    if raw_grade is None:
-        return ""
-    grade = str(raw_grade).strip()
-    # Remove trailing " Grade" if present
+    grade = clean(raw_grade)
     if grade.lower().endswith(" grade"):
         grade = grade[: -len(" grade")]
     return grade
 
 
 def parse_day_preferences(raw_prefs):
-    """Parse semicolon-separated day preferences into a list of 4 days.
-
-    Input: 'Tuesday;Wednesday;Thursday;Monday'
-    Output: ['Tuesday', 'Wednesday', 'Thursday', 'Monday']
-    """
-    if raw_prefs is None:
-        return ["", "", "", ""]
-    raw = str(raw_prefs).strip().strip("'")
-    days = [d.strip() for d in raw.split(";") if d.strip()]
-    # Pad to 4 entries
+    """'Tuesday;Wednesday;Thursday;Monday' -> ['Tuesday', 'Wednesday', 'Thursday', 'Monday']"""
+    raw = clean(raw_prefs).strip("'")
+    days = [d.strip() for d in raw.split(";") if d.strip() in WEEKDAYS]
     while len(days) < 4:
         days.append("")
     return days[:4]
 
 
-def convert_row(row):
-    """Convert a single S26 teacher row to a tea_PADDED.csv row dict."""
+def parse_periods(row, requested, teacher_name, warnings):
+    """Turn the per-class time cells into a list of concrete periods.
+
+    Returns a list of dicts {start, end, students, info}. Applies policy #2:
+    every team must have exactly one start and one end time.
+    """
+    periods = []
+    for class_idx, (start_col, end_col, students_col, info_col) in enumerate(S26_CLASS_COLS):
+        if len(periods) >= requested:
+            break
+        raw_start, raw_end = clean(row[start_col]), clean(row[end_col])
+        if not raw_start and not raw_end:
+            continue
+        students = clean(row[students_col])
+        info = clean(row[info_col])
+        starts, ends = find_times(raw_start), find_times(raw_end)
+        remaining = requested - len(periods)
+
+        if not starts or not ends:
+            warnings.append(f"{teacher_name} class {class_idx + 1}: could not parse times "
+                            f"start={raw_start!r} end={raw_end!r} -- SKIPPED, NEEDS IT DECISION")
+            continue
+
+        if len(starts) == len(ends) > 1 and len(starts) <= remaining and not is_ambiguous(raw_start + raw_end):
+            # Several periods typed into one cell ("10:10, 11:25, 1:20").
+            warnings.append(f"{teacher_name} class {class_idx + 1}: split {raw_start!r} / {raw_end!r} "
+                            f"into {len(starts)} periods")
+            for s, e in zip(starts, ends):
+                periods.append({"start": s, "end": e, "students": students, "info": info})
+            continue
+
+        if len(starts) > 1 or len(ends) > 1 or is_ambiguous(raw_start + " " + raw_end):
+            warnings.append(f"{teacher_name} class {class_idx + 1}: alternate/conditional schedule "
+                            f"start={raw_start!r} end={raw_end!r} -- using {starts[0]}-{ends[0]}. "
+                            f"NEEDS IT DECISION (add an entry to the overrides file)")
+        periods.append({"start": starts[0], "end": ends[0], "students": students, "info": info})
+    return periods
+
+
+def apply_override(override, periods, day_prefs, teacher_name, warnings):
+    """Apply an IT decision from the overrides file."""
+    if not override:
+        return periods, day_prefs
+    warnings.append(f"{teacher_name}: applied override ({override.get('note', 'no note')})")
+    if "classes" in override:
+        periods = []
+        for c in override["classes"]:
+            starts, ends = find_times(str(c["start"])), find_times(str(c["end"]))
+            if len(starts) != 1 or len(ends) != 1:
+                raise ValueError(f"override for {teacher_name}: bad time {c}")
+            periods.append({"start": starts[0], "end": ends[0],
+                            "students": str(c.get("students", "")), "info": c.get("info", "")})
+    if "days" in override:
+        days = [d for d in override["days"] if d in WEEKDAYS]
+        while len(days) < 4:
+            days.append("")
+        day_prefs = days[:4]
+    return periods, day_prefs
+
+
+def convert_row(row, override, warnings):
+    """Convert a single teacher row to a classrooms.csv row dict (one column group per period)."""
     out = {h: "" for h in OUTPUT_HEADERS}
-
-    # Basic teacher info
-    out["Timestamp"] = ""
-    out["Email Address"] = str(row[S26_TEACHER_EMAIL] or "").strip()
-    out["Preferred Title"] = str(row[S26_TITLE] or "").strip()
-    out["Name"] = str(row[S26_TEACHER_NAME] or "").strip()
-    out["Cell Phone Number"] = str(row[S26_TEACHER_PHONE] or "").strip()
-    out["Alternate Contact"] = ""
+    submitted = row[S26_START_TIME_COL]
+    out["Timestamp"] = submitted.strftime("%m/%d/%Y %H:%M:%S") if submitted else ""
+    out["Email Address"] = clean(row[S26_TEACHER_EMAIL])
+    out["Preferred Title"] = clean(row[S26_TITLE])
+    out["Name"] = clean(row[S26_TEACHER_NAME])
+    out["Cell Phone Number"] = clean(row[S26_TEACHER_PHONE])
     out["School"] = get_school(row)
-    out["School Phone Number"] = str(row[S26_SCHOOL_PHONE] or "").strip()
-    out["School Extension Number"] = str(row[S26_SCHOOL_EXT] or "").strip()
-    if out["School Extension Number"].lower() in ("none", "na", "n/a"):
-        out["School Extension Number"] = ""
-
-    num_classes = int(row[S26_NUM_CLASSES])
-    out["Number of Classes"] = str(num_classes)
-
-    grade = normalize_grade(row[S26_GRADE])
-    day_prefs = parse_day_preferences(row[S26_DAY_PREF])
+    out["School Phone Number"] = clean(row[S26_SCHOOL_PHONE])
+    ext = clean(row[S26_SCHOOL_EXT])
+    out["School Extension Number"] = "" if ext.lower() in ("none", "na", "n/a") else ext
+    out[OUTPUT_HEADERS[-1]] = clean(row[S26_NOTES])
 
     teacher_name = out["Name"]
+    try:
+        requested = int(float(clean(row[S26_NUM_CLASSES], "0")))
+    except ValueError:
+        requested = 0
+    requested = max(1, min(requested, MAX_CLASSES))
 
-    # Fill in each class's columns in the "Class X of N" group
-    for class_idx in range(num_classes):
-        class_num = class_idx + 1
-        tag = f"Class {class_num} of {num_classes}"
+    periods = parse_periods(row, requested, teacher_name, warnings)
+    day_prefs = parse_day_preferences(row[S26_DAY_PREF])
+    periods, day_prefs = apply_override(override, periods, day_prefs, teacher_name, warnings)
 
-        # Grade
-        grade_key = f"Grade ({tag})"
-        if grade_key in out:
-            out[grade_key] = grade
+    if len(periods) != requested:
+        warnings.append(f"{teacher_name}: requested {requested} teams but {len(periods)} concrete periods "
+                        f"were produced")
+    if not periods:
+        return None
+    periods = periods[:MAX_CLASSES]
 
-        # Day preferences (same for all classes of this teacher)
+    grade = normalize_grade(row[S26_GRADE])
+    total = len(periods)
+    out["Number of Classes"] = str(total)
+    for idx, period in enumerate(periods):
+        tag = f"Class {idx + 1} of {total}"
+        out[f"Grade ({tag})"] = grade
         for pref_idx, pref_label in enumerate(["1st", "2nd", "3rd", "4th"]):
-            key = f"Days ({tag}) [{pref_label} Preference]"
-            if key in out:
-                out[key] = day_prefs[pref_idx]
-
-        # Start/End times
-        start_col, end_col, students_col = S26_CLASS_COLS[class_idx]
-        start_time = normalize_time(row[start_col])
-        end_time = normalize_time(row[end_col])
-
-        if start_time is None or end_time is None:
-            print(f"  WARNING: {teacher_name} class {class_num}: "
-                  f"start={repr(row[start_col])}, end={repr(row[end_col])}")
-
-        start_key = f"Start Time ({tag})"
-        end_key = f"End Time ({tag})"
-        if start_key in out:
-            out[start_key] = start_time or ""
-        if end_key in out:
-            out[end_key] = end_time or ""
-
-        # Number of students
-        students = row[students_col]
-        if tag == "Class 1 of 3":
-            students_key = f"Number of Students  ({tag})"
-        else:
-            students_key = f"Number of Students ({tag})"
-        if students_key in out and students is not None:
-            out[students_key] = f"{float(students):.1f}"
-
+            out[f"Days ({tag}) [{pref_label} Preference]"] = day_prefs[pref_idx]
+        out[f"Start Time ({tag})"] = period["start"]
+        out[f"End Time ({tag})"] = period["end"]
+        out[f"Number of Students ({tag})"] = period["students"]
     return out
 
 
-def main():
-    input_path = sys.argv[1] if len(sys.argv) > 1 else "S26 Teacher App Data.xlsx"
-    output_path = sys.argv[2] if len(sys.argv) > 2 else "data/classrooms.csv"
+def load_overrides(path):
+    if not path or not os.path.isfile(path):
+        return {}
+    with open(path) as f:
+        data = json.load(f)
+    # keyed by lower-cased teacher email; also allow teacher name as the key
+    return {str(k).strip().lower(): v for k, v in data.items() if not str(k).startswith("_")}
 
-    print(f"Reading S26 teacher data from: {input_path}")
+
+def find_override(overrides, row):
+    for key in (clean(row[S26_TEACHER_EMAIL]), clean(row[S26_TEACHER_NAME])):
+        if key and key.lower() in overrides:
+            return overrides[key.lower()]
+    return None
+
+
+def parse_args(argv):
+    positional = []
+    window_start, window_end, overrides = DEFAULT_WINDOW_START, DEFAULT_WINDOW_END, DEFAULT_OVERRIDES
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--from":
+            window_start = argv[i + 1]
+            i += 2
+        elif argv[i] == "--to":
+            window_end = argv[i + 1]
+            i += 2
+        elif argv[i] == "--overrides":
+            overrides = argv[i + 1]
+            i += 2
+        else:
+            positional.append(argv[i])
+            i += 1
+    return (positional[0] if len(positional) > 0 else DEFAULT_INPUT,
+            positional[1] if len(positional) > 1 else DEFAULT_OUTPUT,
+            datetime.strptime(window_start, "%Y-%m-%d"),
+            datetime.strptime(window_end, "%Y-%m-%d").replace(hour=23, minute=59, second=59),
+            overrides)
+
+
+def main():
+    input_path, output_path, window_start, window_end, overrides_path = parse_args(sys.argv[1:])
+    overrides = load_overrides(overrides_path)
+
+    print(f"Reading teacher data from: {input_path}")
+    print(f"Keeping Local Classroom submissions between {window_start.date()} and {window_end.date()}")
+    if overrides:
+        print(f"Loaded {len(overrides)} IT overrides from {overrides_path}")
     wb = openpyxl.load_workbook(input_path, read_only=True)
     ws = wb.active
-
     rows = list(ws.iter_rows(min_row=2, values_only=True))
     print(f"Found {len(rows)} rows")
 
     converted = []
-    skipped = 0
+    warnings = []
+    skipped_window = skipped_program = skipped_blank = 0
+    seen = {}
     for row in rows:
-        # Skip rows without teacher name or number of classes
-        if row[S26_TEACHER_NAME] is None or row[S26_NUM_CLASSES] is None:
-            skipped += 1
+        submitted = row[S26_START_TIME_COL]
+        if submitted is None or not (window_start <= submitted <= window_end):
+            skipped_window += 1
             continue
-        print(f"Converting: {row[S26_TEACHER_NAME]}")
-        converted.append(convert_row(row))
+        if not clean(row[S26_PROGRAM]).startswith(LOCAL_CLASSROOM_PROGRAM):
+            skipped_program += 1
+            continue
+        if not clean(row[S26_TEACHER_NAME]) or not clean(row[S26_NUM_CLASSES]):
+            skipped_blank += 1
+            continue
+        key = (clean(row[S26_TEACHER_EMAIL]).lower() or clean(row[S26_TEACHER_NAME]).lower())
+        if key in seen:
+            if submitted <= seen[key][0]:
+                continue
+            warnings.append(f"{clean(row[S26_TEACHER_NAME])}: duplicate submission, kept the newer one")
+        out = convert_row(row, find_override(overrides, row), warnings)
+        if out is None:
+            continue
+        seen[key] = (submitted, out)
 
-    print(f"\nConverted {len(converted)} teachers ({skipped} skipped)")
+    converted = [entry for _, entry in sorted(seen.values(), key=lambda pair: pair[0])]
+    total_teams = sum(int(r["Number of Classes"]) for r in converted)
+
+    print(f"\nConverted {len(converted)} teachers / {total_teams} teams "
+          f"({skipped_window} outside the date window, {skipped_program} other programs, {skipped_blank} blank)")
+    if warnings:
+        print("\nData notes (review the ones marked NEEDS IT DECISION):")
+        for w in warnings:
+            print("  -", w)
 
     with open(output_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=OUTPUT_HEADERS)
         writer.writeheader()
         writer.writerows(converted)
-
-    print(f"Wrote output to: {output_path}")
+    print(f"\nWrote output to: {output_path}")
     wb.close()
 
 
