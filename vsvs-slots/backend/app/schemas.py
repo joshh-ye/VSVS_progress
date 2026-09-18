@@ -137,6 +137,13 @@ class SectionDetailOut(BaseModel):
     fill_status: Literal["filled", "needs", "empty"]
 
 
+class CandidateGroupOut(BaseModel):
+    """Control view of one classroom's still-unresolved day options."""
+
+    candidate_group: str
+    candidates: list[SectionDetailOut]
+
+
 # ---------------------------------------------------------------- availability
 
 
@@ -273,6 +280,19 @@ class TeacherAuthOut(BaseModel):
     activated_user_id: int | None
     # Only returned right after creation / reset so control can hand it over.
     passcode: str | None = None
+
+
+class TeacherEmailIn(BaseModel):
+    # None means "all active teacher authorizations".
+    auth_ids: list[int] | None = None
+
+
+class TeacherEmailResult(BaseModel):
+    id: int
+    name: str
+    email: str
+    sent: bool
+    detail: str
 
 
 class TeamLeaderIn(BaseModel):

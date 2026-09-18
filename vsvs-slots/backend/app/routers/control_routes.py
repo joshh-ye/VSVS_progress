@@ -7,9 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password, require_role
+from ..config import FRONTEND_URL
 from ..database import get_db
 from ..models import ClassSection, Role, Signup, SignupStatus, TeacherAuthorization, User
 from ..schemas import (
+    CandidateGroupOut,
     ControlSummaryOut,
     ManualAssignIn,
     MatchingReport,
@@ -19,8 +21,12 @@ from ..schemas import (
     StudentRowOut,
     TeacherAuthIn,
     TeacherAuthOut,
+    TeacherEmailIn,
+    TeacherEmailResult,
     TeamLeaderIn,
 )
+from ..services import mailer
+from ..services.candidates import resolve_candidate_group
 from ..services.matching import run_matching
 from ..services.views import section_detail_out
 
@@ -210,6 +216,111 @@ def toggle_teacher(auth_id: int, db: Session = Depends(get_db)):
     a.active = not a.active
     db.commit()
     return _auth_out(a)
+
+
+@router.post("/teachers/email", response_model=list[TeacherEmailResult])
+def email_teachers(body: TeacherEmailIn, db: Session = Depends(get_db)):
+    """Emails each teacher authorization: an activated teacher gets a
+    login link plus their upcoming class dates to double-check; a
+    not-yet-activated one gets a freshly issued passcode plus the
+    registration link. Issues a new passcode for every unactivated
+    recipient (the old one isn't recoverable — it's stored hashed), so a
+    re-send always hands out a code that still works."""
+    q = db.query(TeacherAuthorization).filter(TeacherAuthorization.active.is_(True))
+    if body.auth_ids is not None:
+        q = q.filter(TeacherAuthorization.id.in_(body.auth_ids))
+    results: list[TeacherEmailResult] = []
+    for auth in q.order_by(TeacherAuthorization.name).all():
+        try:
+            if auth.activated_user_id:
+                sections = (
+                    db.query(ClassSection)
+                    .filter(ClassSection.teacher_id == auth.activated_user_id, ClassSection.is_candidate.is_(False))
+                    .order_by(ClassSection.day, ClassSection.start_time)
+                    .all()
+                )
+                _send_confirm_dates_email(auth, sections)
+                detail = f"Login link sent ({len(sections)} section(s) listed)."
+            else:
+                passcode = secrets.token_hex(3).upper()
+                auth.passcode_hash = hash_password(passcode)
+                db.commit()
+                _send_passcode_email(auth, passcode)
+                detail = "New passcode issued and emailed."
+            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=True, detail=detail))
+        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
+            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=False, detail=str(e)))
+    return results
+
+
+def _send_passcode_email(auth: TeacherAuthorization, passcode: str) -> None:
+    register_url = f"{FRONTEND_URL}/teacher.html"
+    text = (
+        f"Hi {auth.name},\n\n"
+        f"VSVS has a teacher account waiting for you at {auth.school or 'your school'}. "
+        f"Use this passcode to activate it:\n\n"
+        f"  Passcode: {passcode}\n\n"
+        f"1. Go to {register_url}\n"
+        f"2. Register with this email address ({auth.email}) and the passcode above\n"
+        f"3. Set your own password, then add or confirm your class date(s) and times\n\n"
+        f"Questions? Just reply to this email.\n\n"
+        f"— VSVS"
+    )
+    html = (
+        f"<p>Hi {auth.name},</p>"
+        f"<p>VSVS has a teacher account waiting for you at {auth.school or 'your school'}. "
+        f"Use this passcode to activate it:</p>"
+        f"<p style='font-size:20px;letter-spacing:2px'><b>{passcode}</b></p>"
+        f"<ol><li>Go to <a href='{register_url}'>{register_url}</a></li>"
+        f"<li>Register with this email address (<b>{auth.email}</b>) and the passcode above</li>"
+        f"<li>Set your own password, then add or confirm your class date(s) and times</li></ol>"
+        f"<p>Questions? Just reply to this email.</p><p>— VSVS</p>"
+    )
+    mailer.send_email(auth.email, "VSVS: activate your teacher account", text, html)
+
+
+def _send_confirm_dates_email(auth: TeacherAuthorization, sections: list[ClassSection]) -> None:
+    login_url = f"{FRONTEND_URL}/teacher.html"
+    if sections:
+        lines = [f"  - {s.name}: {s.day.strftime('%A, %B %d')} {s.start_time.strftime('%-I:%M %p')}–{s.end_time.strftime('%-I:%M %p')}" for s in sections]
+        list_text = "\n".join(lines)
+        list_html = "".join(f"<li>{s.name}: {s.day.strftime('%A, %B %d')} {s.start_time.strftime('%-I:%M %p')}–{s.end_time.strftime('%-I:%M %p')}</li>" for s in sections)
+    else:
+        list_text = "  (no class dates on file yet)"
+        list_html = "<li>(no class dates on file yet)</li>"
+    text = (
+        f"Hi {auth.name},\n\n"
+        f"Please double-check the date(s) and time(s) on file for your VSVS class section(s):\n\n"
+        f"{list_text}\n\n"
+        f"Log in at {login_url} to confirm or correct these before volunteers sign up.\n\n"
+        f"— VSVS"
+    )
+    html = (
+        f"<p>Hi {auth.name},</p>"
+        f"<p>Please double-check the date(s) and time(s) on file for your VSVS class section(s):</p>"
+        f"<ul>{list_html}</ul>"
+        f"<p>Log in at <a href='{login_url}'>{login_url}</a> to confirm or correct these before volunteers sign up.</p>"
+        f"<p>— VSVS</p>"
+    )
+    mailer.send_email(auth.email, "VSVS: please confirm your class date(s)", text, html)
+
+
+@router.get("/candidates", response_model=list[CandidateGroupOut])
+def candidate_groups(db: Session = Depends(get_db)):
+    """Classrooms still waiting on real sign-up demand to pick their day."""
+    rows = db.query(ClassSection).filter(ClassSection.is_candidate.is_(True)).order_by(ClassSection.candidate_group, ClassSection.candidate_rank).all()
+    groups: dict[str, list[ClassSection]] = {}
+    for s in rows:
+        groups.setdefault(s.candidate_group, []).append(s)
+    return [CandidateGroupOut(candidate_group=g, candidates=[section_detail_out(s) for s in secs]) for g, secs in groups.items()]
+
+
+@router.post("/candidates/{group}/resolve", response_model=SectionDetailOut)
+def resolve_candidates(group: str, db: Session = Depends(get_db)):
+    winner = resolve_candidate_group(db, group)
+    if not winner:
+        raise HTTPException(404, "No such candidate group")
+    return section_detail_out(winner)
 
 
 @router.get("/leader-volunteers", response_model=list[PersonOut])

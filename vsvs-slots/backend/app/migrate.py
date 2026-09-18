@@ -70,7 +70,24 @@ def upgrade(engine: Engine) -> list[str]:
                 )
                 done.append("busy_blocks: +title")
 
-        # 5. The old `slots`/`signups` tables are superseded by
+        # 5. Class sections gained candidate-day fields.
+        if "class_sections" in tables:
+            cols = {c["name"] for c in insp.get_columns("class_sections")}
+            adds = {
+                "is_candidate": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "candidate_group": "VARCHAR(64)",
+                "candidate_rank": "INTEGER",
+            }
+            for name, ddl in adds.items():
+                if name not in cols:
+                    conn.execute(text(f"ALTER TABLE class_sections ADD COLUMN IF NOT EXISTS {name} {ddl}"))
+                    done.append(f"class_sections: +{name}")
+            if "candidate_group" not in cols:
+                conn.execute(
+                    text("CREATE INDEX IF NOT EXISTS ix_class_sections_candidate_group ON class_sections (candidate_group)")
+                )
+
+        # 6. The old `slots`/`signups` tables are superseded by
         #    class_sections/section_signups. They only ever held local demo
         #    data (see README "Test accounts"), so drop them once.
         if "class_sections" not in tables and ("slots" in tables or "signups" in tables):

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 
@@ -8,6 +9,10 @@ from sqlalchemy.exc import OperationalError
 from . import migrate, seed
 from .database import Base, SessionLocal, engine
 from .routers import auth_routes, availability_routes, control_routes, section_routes, student_routes
+from .services.candidates import find_resolvable_groups, resolve_candidate_group
+
+CANDIDATE_RESOLVE_CHECK_HOURS = 6
+CANDIDATE_RESOLVE_WITHIN_DAYS = 6
 
 log = logging.getLogger("vsvs")
 logging.basicConfig(level=logging.INFO)
@@ -45,6 +50,22 @@ def init_db():
         seed.ensure_control(db)
         if seed.seed_demo(db):
             log.info("seeded demo data")
+    asyncio.create_task(_candidate_resolver_loop())
+
+
+async def _candidate_resolver_loop():
+    """Auto-resolves candidate-day classrooms as their date approaches, so no
+    human has to pick a winner — see services/candidates.py."""
+    while True:
+        try:
+            with SessionLocal() as db:
+                for group in find_resolvable_groups(db, CANDIDATE_RESOLVE_WITHIN_DAYS):
+                    winner = resolve_candidate_group(db, group)
+                    if winner:
+                        log.info("candidate group %s resolved to %s %s", group, winner.day, winner.name)
+        except Exception:
+            log.exception("candidate resolver loop failed; will retry next cycle")
+        await asyncio.sleep(CANDIDATE_RESOLVE_CHECK_HOURS * 3600)
 
 
 @app.get("/health")

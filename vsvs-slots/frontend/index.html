@@ -295,6 +295,32 @@ window.shiftWeek = (n) => { W.weekStart = n === 0 ? mondayOf(new Date()) : addDa
 window.toggleEdit = () => { W.edit = !W.edit; document.getElementById("editbar").classList.toggle("hidden", !W.edit); document.getElementById("editbtn").textContent = W.edit ? "Done editing" : "Looks wrong? Edit availability"; drawWeek(); };
 window.setMode = (m) => { W.mode = m; document.querySelectorAll(".editbar .mode button").forEach(b => b.classList.toggle("on", b.classList.contains(m))); };
 
+// Overlapping sections in one day column share the width side by side
+// instead of stacking on top of each other.
+function layoutLanes(items) {
+  items.sort((x, y) => x.a - y.a || x.b - y.b);
+  let cluster = [], clusterEnd = -1;
+  const flush = () => {
+    const laneEnds = [];
+    for (const it of cluster) {
+      let l = laneEnds.findIndex(end => end <= it.a);
+      if (l < 0) { l = laneEnds.length; laneEnds.push(0); }
+      laneEnds[l] = it.b; it.lane = l;
+    }
+    const n = laneEnds.length;
+    for (const it of cluster) {
+      it.el.style.left = `calc(${(it.lane / n) * 100}% + 2px)`;
+      it.el.style.right = `calc(${((n - 1 - it.lane) / n) * 100}% + 2px)`;
+    }
+    cluster = []; clusterEnd = -1;
+  };
+  for (const it of items) {
+    if (cluster.length && it.a >= clusterEnd) flush();
+    cluster.push(it); clusterEnd = Math.max(clusterEnd, it.b);
+  }
+  if (cluster.length) flush();
+}
+
 function drawWeek() {
   const grid = document.getElementById("wgrid"); if (!grid) return;
   const today = new Date(); const ws = W.weekStart; const we = addDays(ws, 6);
@@ -326,12 +352,14 @@ function drawWeek() {
       const el = place("busy", minsOf(s0), minsOf(e0), esc(b.title || "Busy"), `${b.title || "Busy"} · ${minsLabel(minsOf(s0))}–${minsLabel(minsOf(e0))}`);
       if (el && W.edit) { el.style.cursor = "pointer"; el.innerHTML += `<span class="x">✕</span>`; el.onclick = () => removeBusy(b); }
     }
+    const opps = [];
     for (const sec of secs[key] || []) {
       const [sh, sm] = sec.start_time.split(":").map(Number), [eh, em] = sec.end_time.split(":").map(Number);
       const cls = sec.status === "assigned" ? "assigned" : sec.status === "waitlisted" ? "waitlisted" : sec.status === "conflict" ? "conflict" : sec.status === "full" ? "full" : "";
       const el = place("opp " + cls, sh * 60 + sm, eh * 60 + em, `${esc(sec.school.split(" ")[0])} · ${esc(sec.name.split("—").pop().trim())}`, `${sec.school} · ${sec.name} · ${STATUS_LABEL[sec.status]}`);
-      if (el) el.onclick = () => { location.hash = `#/opportunities?d=${sec.day}`; };
+      if (el) { el.onclick = () => { location.hash = `#/opportunities?d=${sec.day}`; }; opps.push({ el, a: sh * 60 + sm, b: eh * 60 + em }); }
     }
+    layoutLanes(opps);
     if (W.edit) {
       col.addEventListener("pointerdown", (ev) => {
         if (ev.target !== col) return;

@@ -128,6 +128,13 @@ class ClassSection(Base):
         ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
 
+    # A classroom whose teacher listed multiple preferred days starts as
+    # several candidate rows (same candidate_group, one per preferred day).
+    # Real student sign-up demand decides the winner; see services/candidates.py.
+    is_candidate: Mapped[bool] = mapped_column(Boolean, default=False)
+    candidate_group: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
+    candidate_rank: Mapped[int | None] = mapped_column(Integer, default=None)
+
     teacher: Mapped[User] = relationship(back_populates="sections", foreign_keys=[teacher_id])
     team_leader: Mapped[User | None] = relationship(foreign_keys=[team_leader_id])
     signups: Mapped[list["Signup"]] = relationship(

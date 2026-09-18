@@ -31,3 +31,18 @@ PROGRAM_DAYS = int(os.environ.get("PROGRAM_DAYS", "120"))
 # drawing the weekly preview. Anything outside is never "available".
 DAY_START_HOUR = int(os.environ.get("DAY_START_HOUR", "7"))
 DAY_END_HOUR = int(os.environ.get("DAY_END_HOUR", "21"))
+
+# Where the student/teacher/control sites are hosted, used in links sent by
+# email. Falls back to local dev.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+
+# Outgoing email (control -> teachers/students). Unset SMTP_HOST means email
+# sending is disabled; the endpoint reports that clearly instead of failing
+# silently. Any SMTP-compatible provider works (Gmail app password, SendGrid,
+# Postmark, ...).
+SMTP_HOST = os.environ.get("SMTP_HOST", "")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+FROM_EMAIL = os.environ.get("FROM_EMAIL", CONTROL_EMAIL)
+FROM_NAME = os.environ.get("FROM_NAME", "VSVS")

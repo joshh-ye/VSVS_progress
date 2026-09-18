@@ -25,7 +25,7 @@
 <script src="common.js"></script>
 <script>
 const app = document.getElementById("app");
-const S = { summary: null, sections: null, students: null, teachers: null, open: new Set(), filters: { school: "", date: "", teacher: "", section: "", status: "" }, report: null };
+const S = { summary: null, sections: null, students: null, teachers: null, candidates: null, open: new Set(), filters: { school: "", date: "", teacher: "", section: "", status: "" }, report: null };
 function route() { return location.hash.replace(/^#\/?/, "") || "dashboard"; }
 window.addEventListener("hashchange", render);
 
@@ -58,9 +58,24 @@ function loginView() {
 }
 window.doLogin = async (ev) => { ev.preventDefault(); try { const r = await api("/auth/login", { method: "POST", body: { email: document.getElementById("email").value.trim(), password: document.getElementById("pw").value } }); if (r.user.role !== "control") { document.getElementById("err").textContent = "This sign-in is for VSVS control accounts only."; return false; } setAuth(r); render(); } catch (e) { document.getElementById("err").textContent = e.message; } return false; };
 
-async function loadAll() { [S.summary, S.sections, S.students] = await Promise.all([api("/control/summary"), api("/control/sections"), api("/control/students")]); }
+async function loadAll() { [S.summary, S.sections, S.students, S.candidates] = await Promise.all([api("/control/summary"), api("/control/sections"), api("/control/students"), api("/control/candidates")]); }
 
 // ---------------------------------------------------------------- dashboard
+function candidatesPanel() {
+  if (!S.candidates || !S.candidates.length) return "";
+  return `<div class="card"><h2>Pending day candidates</h2><div class="small muted" style="margin-bottom:8px">These classrooms have more than one workable day. The site auto-picks whichever gets the most student sign-ups as the date approaches — resolve early if you need to.</div>
+    ${S.candidates.map(g => `<div class="row between" style="padding:8px 0;border-top:1px solid var(--line)">
+      <div><b>${esc(g.candidates[0].teacher.name)}</b> — ${esc(g.candidates[0].name)}
+        <div class="small muted">${g.candidates.map(c => `${fmtDate(c.day)} ${fmtTime(c.start_time)} (${c.assigned_count + c.waitlist_count} interested)`).join(" · ")}</div>
+      </div>
+      <button class="sm" onclick="resolveCandidates('${g.candidate_group}')">Resolve now</button>
+    </div>`).join("")}
+  </div>`;
+}
+window.resolveCandidates = async (group) => {
+  try { const s = await api(`/control/candidates/${group}/resolve`, { method: "POST" }); toast(`Resolved to ${fmtDate(s.day)} ${fmtTime(s.start_time)}.`); dashboardView(); }
+  catch (e) { toast(e.message, true); }
+};
 async function dashboardView() {
   await loadAll();
   const m = S.summary;
@@ -74,6 +89,7 @@ async function dashboardView() {
       <div class="stat ${m.sections_without_leader ? "warn" : "ok"}"><div class="v">${m.sections_without_leader}</div><div class="l">Sections without leader</div></div>
       <div class="stat"><div class="v">${m.calendars_imported}<span class="muted" style="font-size:14px">/${m.students}</span></div><div class="l">Calendars imported</div></div>
     </div>
+    ${candidatesPanel()}
     <div class="card"><div class="row between"><h2>Class sections</h2><div class="row"><button class="ghost sm" onclick="expandAll(true)">Expand all</button><button class="ghost sm" onclick="expandAll(false)">Collapse</button><button class="sm" onclick="runMatching()">Run matching</button></div></div>
       <div class="filters">
         <label class="field">School<select id="f_school" onchange="setFilter('school',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.school)).map(x => `<option ${S.filters.school === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
@@ -172,7 +188,9 @@ async function teachersView() {
     <td class="row"><button class="ghost sm" onclick="resetCode(${t.id})">New passcode</button><button class="ghost sm" onclick="toggleTeacher(${t.id})">${t.active ? "Disable" : "Enable"}</button></td></tr>`).join("");
   app.innerHTML = `<div class="grid2" style="grid-template-columns: 2fr 1fr">
     <div class="card"><h2>Teacher authorizations</h2><p class="muted small">Only teachers with a passcode you issue can activate an account and create class sections. Give them the passcode and point them to the teacher site.</p>
+      <div class="row" style="margin-bottom:8px"><button class="ghost sm" onclick="emailAllTeachers()">Email all teachers</button><span class="muted small">Activated teachers get a login link + their dates to confirm; unactivated teachers get a fresh passcode.</span></div>
       <div id="newcode"></div>
+      <div id="emailresult"></div>
       <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>School</th><th>Status</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="emptystate">No teachers yet.</td></tr>`}</tbody></table></div></div>
     <div class="card"><h2>Authorize a teacher</h2>
       <form class="stack" onsubmit="return createTeacher(event)">
@@ -183,6 +201,14 @@ async function teachersView() {
         <button type="submit">Create passcode</button><div class="err" id="t_err"></div>
       </form></div></div>`;
 }
+window.emailAllTeachers = async () => {
+  if (!confirm(`Email all ${S.teachers.length} active teacher(s) now?`)) return;
+  try {
+    const results = await api("/control/teachers/email", { method: "POST", body: { auth_ids: null } });
+    const rows = results.map(r => `<div>${r.sent ? "✓" : "✗"} <b>${esc(r.name)}</b> (${esc(r.email)}) — ${esc(r.detail)}</div>`).join("");
+    document.getElementById("emailresult").innerHTML = `<div class="notice ${results.every(r => r.sent) ? "ok" : "warn"}">${rows}</div>`;
+  } catch (e) { toast(e.message, true); }
+};
 function showCode(t) { document.getElementById("newcode").innerHTML = `<div class="notice ok">Passcode for <b>${esc(t.name)}</b> (${esc(t.email)}): <code style="font-size:16px;letter-spacing:1px">${esc(t.passcode)}</code><br><span class="small">Share this with the teacher — it isn't shown again. They activate at <b>${location.origin}/teacher.html</b>.</span></div>`; }
 window.createTeacher = async (ev) => { ev.preventDefault(); const g = id => document.getElementById(id).value.trim();
   try { const t = await api("/control/teachers", { method: "POST", body: { name: g("t_name"), email: g("t_email"), school: g("t_school"), passcode: g("t_code") || null } }); await teachersView(); showCode(t); } catch (e) { document.getElementById("t_err").textContent = e.message; } return false; };

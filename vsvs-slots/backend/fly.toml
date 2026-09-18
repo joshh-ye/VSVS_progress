@@ -10,14 +10,14 @@ primary_region = "ord"
   GOOGLE_SYNC_DAYS = "60"
   ALLOWED_EMAIL_DOMAINS = "vanderbilt.edu"
   CONTROL_EMAIL = "control@vsvs.org"
-  SEED_DEMO = "1"
+  SEED_DEMO = "0"
 
 [http_service]
   internal_port = 8000
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
 [[vm]]
   size = "shared-cpu-1x"
