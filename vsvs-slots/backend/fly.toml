@@ -1,0 +1,24 @@
+app = "vsvs-slots-api"
+primary_region = "ord"
+
+[build]
+
+[env]
+  FRONTEND_URL = "https://vsvs-slots-web.fly.dev"
+  GOOGLE_REDIRECT_URI = "https://vsvs-slots-api.fly.dev/auth/google/callback"
+  CALENDAR_TZ = "America/Chicago"
+  GOOGLE_SYNC_DAYS = "60"
+  ALLOWED_EMAIL_DOMAINS = "vanderbilt.edu"
+  CONTROL_EMAIL = "control@vsvs.org"
+  SEED_DEMO = "1"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

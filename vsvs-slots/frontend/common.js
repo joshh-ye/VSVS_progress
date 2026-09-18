@@ -1,5 +1,5 @@
 /* Shared helpers for all three pages (student, teacher, control). */
-const API = `${location.protocol}//${location.hostname}:8000`;
+const API = window.API_BASE_URL || `${location.protocol}//${location.hostname}:8000`;
 const AUTH_KEY = "vsvs_auth";
 
 let auth = null;
