@@ -5,6 +5,7 @@ works with no .env file. Cloud deployment will override via env vars.
 """
 
 import os
+from datetime import date
 
 
 def _csv(value: str) -> list[str]:
@@ -46,3 +47,9 @@ SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 FROM_EMAIL = os.environ.get("FROM_EMAIL", CONTROL_EMAIL)
 FROM_NAME = os.environ.get("FROM_NAME", "VSVS")
+
+# The one week set aside to absorb a class's skipped visit (see
+# routers/section_routes.py::skip_week). There's only one, so each class can
+# use its "skip this week" action at most once per term.
+MAKEUP_WEEK_START = date.fromisoformat(os.environ.get("MAKEUP_WEEK_START", "2026-11-09"))
+MAKEUP_WEEK_END = date.fromisoformat(os.environ.get("MAKEUP_WEEK_END", "2026-11-12"))

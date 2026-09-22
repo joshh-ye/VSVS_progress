@@ -96,33 +96,15 @@ function secCard(s) {
     </div>
     <div class="actions"><button class="ghost sm" onclick="editSection(${s.id})">Edit</button><button class="ghost sm" onclick="skipWeek(${s.id})">Skip this week</button><button class="danger sm" onclick="delSection(${s.id})">Delete</button></div></div>`;
 }
-window.skipWeek = (id) => {
+window.skipWeek = async (id) => {
   const s = S.mine.find(x => x.id === id);
   if (!s) return;
-  const series = S.mine.filter(x => x.name === s.name);
-  const lastDay = series.map(x => x.day).sort().slice(-1)[0];
-  const suggested = isoDate(new Date(new Date(lastDay).getTime() + 7 * 86400000));
-  const overlay = document.createElement("div");
-  overlay.className = "modaloverlay";
-  overlay.innerHTML = `<div class="modalbox">
-    <h3>Skip this week</h3>
-    <p class="muted small">${esc(s.name)} won't meet on ${fmtLongDate(s.day)}. Every later week in this class's run moves one slot earlier to close the gap, and the freed-up visit at the end moves to the makeup date below — the roster carries over as-is.</p>
-    <label class="field">Makeup date<input id="sw_day" type="date" value="${suggested}" min="${isoDate(new Date(new Date(lastDay).getTime() + 86400000))}" required></label>
-    <div class="err" id="sw_err"></div>
-    <div class="row"><button class="ghost sm" id="sw_cancel">Cancel</button><button class="sm" id="sw_save">Skip &amp; move to makeup date</button></div>
-  </div>`;
-  document.body.appendChild(overlay);
-  const close = () => overlay.remove();
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
-  overlay.querySelector("#sw_cancel").onclick = close;
-  overlay.querySelector("#sw_save").onclick = async () => {
-    try {
-      await api(`/sections/${id}/skip`, { method: "POST", body: { makeup_day: overlay.querySelector("#sw_day").value } });
-      close();
-      toast("Week skipped — the run now ends on the makeup date.");
-      dashboard();
-    } catch (e) { overlay.querySelector("#sw_err").textContent = e.message; }
-  };
+  if (!confirm(`${s.name} won't meet on ${fmtLongDate(s.day)}. Every later week in this class's run moves one slot earlier to close the gap, and the freed-up visit at the end moves into the makeup week — the roster carries over as-is. This class can only do this once, since there's only one makeup week. Continue?`)) return;
+  try {
+    await api(`/sections/${id}/skip`, { method: "POST" });
+    toast("Week skipped — later weeks shifted up, and the makeup week now hosts the final visit.");
+    dashboard();
+  } catch (e) { toast(e.message, true); }
 };
 window.editSection = (id) => {
   const s = S.mine.find(x => x.id === id);

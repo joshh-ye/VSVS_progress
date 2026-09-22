@@ -1,12 +1,13 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..auth import current_user, require_role
+from ..config import MAKEUP_WEEK_END, MAKEUP_WEEK_START
 from ..database import get_db
 from ..models import ClassSection, Role, Signup, SignupStatus, User
-from ..schemas import SectionDetailOut, SectionIn, SectionOut, SkipWeekIn
+from ..schemas import SectionDetailOut, SectionIn, SectionOut
 from ..services import notify
 from ..services.views import section_detail_out, section_out, student_context
 
@@ -85,28 +86,44 @@ def update_section(
 @router.post("/{section_id}/skip", response_model=SectionDetailOut)
 def skip_week(
     section_id: int,
-    body: SkipWeekIn,
     user: User = Depends(require_role(Role.teacher, Role.control)),
     db: Session = Depends(get_db),
 ):
     """Cancel this one week's visit for a break — the class simply doesn't
     meet that week. Every later week in the series shifts one slot earlier
-    to close the gap, and the freed-up week at the end of the run moves to
-    `makeup_day`, so the series keeps the same total number of visits and
-    every roster (already identical across weeks) carries over untouched."""
+    to close the gap, and the freed-up week at the end of the run moves into
+    the single program-wide makeup week (same weekday as the series), so the
+    series keeps the same total number of visits and every roster (already
+    identical across weeks) carries over untouched.
+
+    There's only one makeup week, so a class can only do this once: if any
+    of its weeks already landed there, this is refused."""
     section = db.get(ClassSection, section_id)
     if not section:
         raise HTTPException(404, "No such section")
     if user.role == Role.teacher and section.teacher_id != user.id:
         raise HTTPException(403, "You can only edit your own sections.")
+    full_series = (
+        db.query(ClassSection)
+        .filter(ClassSection.teacher_id == section.teacher_id, ClassSection.name == section.name)
+        .all()
+    )
+    if any(MAKEUP_WEEK_START <= s.day <= MAKEUP_WEEK_END for s in full_series):
+        raise HTTPException(422, "This class already used its makeup week — only one week can be skipped per class.")
     series = _series(db, section)
     idx = next((i for i, s in enumerate(series) if s.id == section.id), None)
     if idx is None:
         raise HTTPException(422, "This section has already happened.")
     tail = series[idx:]
-    if body.makeup_day <= tail[-1].day:
-        raise HTTPException(422, "The makeup date must be after the series' last currently-scheduled visit.")
-    new_days = [s.day for s in tail[1:]] + [body.makeup_day]
+    weekday = tail[-1].day.weekday()
+    makeup_day = next(
+        (MAKEUP_WEEK_START + timedelta(days=n) for n in range((MAKEUP_WEEK_END - MAKEUP_WEEK_START).days + 1)
+         if (MAKEUP_WEEK_START + timedelta(days=n)).weekday() == weekday),
+        None,
+    )
+    if makeup_day is None or makeup_day <= tail[-1].day:
+        raise HTTPException(422, "The makeup week doesn't include this class's weekday, or is not after its last scheduled visit.")
+    new_days = [s.day for s in tail[1:]] + [makeup_day]
     for s, new_day in zip(tail, new_days):
         s.day = new_day
     db.commit()
