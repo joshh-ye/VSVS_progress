@@ -170,15 +170,74 @@ window.runMatching = async () => { try { S.report = await api("/control/matching
 async function studentsView() {
   await loadAll();
   const secName = id => { const s = S.sections.find(x => x.id === id); return s ? `${s.school.split(" ")[0]} · ${s.name.split("—").pop().trim()} (${fmtDate(s.day)})` : "?"; };
+  const noSignup = S.students.filter(st => !st.assigned_section_ids.length && !st.waitlisted_section_ids.length);
   const rows = S.students.map(st => `<tr><td><b>${esc(st.name)}</b>${st.leads_section_ids.length ? ` <span class="chip lead">★ leader</span>` : ""}</td><td>${esc(st.email)}</td>
     <td>${st.willing_to_be_team_leader ? `<span class="chip willing">yes</span>` : `<span class="muted">—</span>`}</td>
     <td>${st.calendar_updated_at ? `<span class="badge available">imported</span><div class="tiny muted">${fmtStamp(st.calendar_updated_at)}</div>` : `<span class="badge unknown">none</span>`}</td>
     <td>${st.availability_confirmed_at ? `<span class="badge available">confirmed</span>` : `<span class="badge unknown">no</span>`}</td>
     <td>${st.assigned_section_ids.length ? st.assigned_section_ids.map(secName).map(esc).join("<br>") : `<span class="badge needs">unassigned</span>`}</td>
-    <td class="muted">${st.waitlisted_section_ids.length ? st.waitlisted_section_ids.map(secName).map(esc).join("<br>") : "—"}</td></tr>`).join("");
-  app.innerHTML = `<div class="card"><div class="row between"><h2>Students (${S.students.length})</h2><span class="muted small">${S.students.filter(s => s.willing_to_be_team_leader).length} willing to be team leaders</span></div>
-    <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Willing to lead</th><th>Calendar</th><th>Availability</th><th>Assigned section</th><th>Waitlisted</th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="emptystate">No students yet.</td></tr>`}</tbody></table></div></div>`;
+    <td class="muted">${st.waitlisted_section_ids.length ? st.waitlisted_section_ids.map(secName).map(esc).join("<br>") : "—"}</td>
+    <td><button class="ghost sm" onclick="editStudent(${st.id})">Edit</button></td></tr>`).join("");
+  app.innerHTML = `<div class="card"><div class="row between"><h2>Students (${S.students.length})</h2><span class="muted small">${S.students.filter(s => s.willing_to_be_team_leader).length} willing to be team leaders</span>
+      <button class="ghost sm" onclick="emailNoSignupStudents()">Remind students who haven't signed up (${noSignup.length})</button>
+      <button class="ghost sm" onclick="downloadStudentsCsv(this)">Download CSV</button></div>
+    <div id="studentemailresult"></div>
+    <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Willing to lead</th><th>Calendar</th><th>Availability</th><th>Assigned section</th><th>Waitlisted</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="emptystate">No students yet.</td></tr>`}</tbody></table></div></div>`;
 }
+
+window.editStudent = (id) => {
+  const st = S.students.find(s => s.id === id);
+  if (!st) return;
+  const overlay = document.createElement("div");
+  overlay.className = "modaloverlay";
+  overlay.innerHTML = `<div class="modalbox">
+    <h3>Edit student</h3>
+    <label for="editStudentName">Name</label>
+    <input id="editStudentName" value="${esc(st.name)}">
+    <label for="editStudentEmail">Email</label>
+    <input id="editStudentEmail" type="email" value="${esc(st.email)}">
+    <div class="row"><button class="ghost sm" id="editStudentCancel">Cancel</button><button class="sm" id="editStudentSave">Save</button></div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  overlay.querySelector("#editStudentCancel").onclick = close;
+  overlay.querySelector("#editStudentSave").onclick = async () => {
+    const name = overlay.querySelector("#editStudentName").value.trim();
+    const email = overlay.querySelector("#editStudentEmail").value.trim();
+    if (!name || !email) return;
+    try {
+      await api(`/control/students/${id}`, { method: "PUT", body: { name, email } });
+      close();
+      toast("Student updated.");
+      await studentsView();
+    } catch (e) { toast(e.message, true); }
+  };
+};
+
+window.emailNoSignupStudents = async () => {
+  const noSignup = S.students.filter(st => !st.assigned_section_ids.length && !st.waitlisted_section_ids.length);
+  if (!noSignup.length) { toast("Everyone has signed up for at least one section."); return; }
+  if (!confirm(`Email ${noSignup.length} student(s) who haven't signed up for anything yet?`)) return;
+  try {
+    const results = await api("/control/students/email", { method: "POST", body: { student_ids: null } });
+    const rows = results.map(r => `<div>${r.sent ? "✓" : "✗"} <b>${esc(r.name)}</b> (${esc(r.email)}) — ${esc(r.detail)}</div>`).join("");
+    document.getElementById("studentemailresult").innerHTML = `<div class="notice ${results.every(r => r.sent) ? "ok" : "warn"}">${rows}</div>`;
+  } catch (e) { toast(e.message, true); }
+};
+
+window.downloadStudentsCsv = async (btn) => {
+  btn.disabled = true;
+  try {
+    const r = await fetch(API + "/control/export/students.csv", { headers: { Authorization: "Bearer " + auth.token } });
+    if (!r.ok) throw new Error("Download failed (" + r.status + ")");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = `vsvs-students-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(a.href);
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+};
 
 // ---------------------------------------------------------------- teachers
 async function teachersView() {
@@ -199,8 +258,30 @@ async function teachersView() {
         <label class="field">School<input id="t_school"></label>
         <label class="field">Passcode <span class="help">(leave blank to generate one)</span><input id="t_code" autocomplete="off"></label>
         <button type="submit">Create passcode</button><div class="err" id="t_err"></div>
-      </form></div></div>`;
+      </form></div>
+    <div class="card"><h2>Mass email teachers</h2><p class="muted small">Sends the same subject and message to every active teacher (${S.teachers.filter(t => t.active).length}).</p>
+      <form class="stack" onsubmit="return sendTeacherBroadcast(event)">
+        <label class="field">Subject<input id="bc_subject" required></label>
+        <label class="field">Message<textarea id="bc_body" rows="6" required></textarea></label>
+        <button type="submit">Send to all teachers</button><div class="err" id="bc_err"></div>
+      </form>
+      <div id="bcresult"></div></div></div>`;
 }
+window.sendTeacherBroadcast = async (ev) => {
+  ev.preventDefault();
+  const subject = document.getElementById("bc_subject").value.trim();
+  const body = document.getElementById("bc_body").value.trim();
+  if (!subject || !body) return false;
+  if (!confirm(`Send this email to all ${S.teachers.filter(t => t.active).length} active teacher(s)?`)) return false;
+  document.getElementById("bc_err").textContent = "";
+  try {
+    const results = await api("/control/teachers/email/broadcast", { method: "POST", body: { auth_ids: null, subject, body } });
+    const rows = results.map(r => `<div>${r.sent ? "✓" : "✗"} <b>${esc(r.name)}</b> (${esc(r.email)}) — ${esc(r.detail)}</div>`).join("");
+    document.getElementById("bcresult").innerHTML = `<div class="notice ${results.every(r => r.sent) ? "ok" : "warn"}">${rows}</div>`;
+    if (results.every(r => r.sent)) { document.getElementById("bc_subject").value = ""; document.getElementById("bc_body").value = ""; }
+  } catch (e) { document.getElementById("bc_err").textContent = e.message; }
+  return false;
+};
 window.emailAllTeachers = async () => {
   if (!confirm(`Email all ${S.teachers.length} active teacher(s) now?`)) return;
   try {

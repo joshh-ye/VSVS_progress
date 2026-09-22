@@ -11,7 +11,7 @@ from ..auth import SECRET, current_user, hash_password, make_token, verify_passw
 from ..database import get_db
 from ..models import Role, TeacherAuthorization, User
 from ..schemas import LoginIn, StudentRegisterIn, TeacherRegisterIn, TokenOut, UserOut
-from ..services import google_cal
+from ..services import google_cal, notify
 from ..validation import allowed_domains_text, is_allowed_student_email
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -43,6 +43,7 @@ def register_student(body: StudentRegisterIn, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+    notify.dispatch([notify.welcome(user)])
     return TokenOut(token=make_token(user.id), user=UserOut.model_validate(user))
 
 

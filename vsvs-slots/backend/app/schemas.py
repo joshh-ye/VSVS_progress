@@ -258,6 +258,25 @@ class StudentRowOut(BaseModel):
     leads_section_ids: list[int]
 
 
+class StudentEditIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+
+
+class StudentEmailIn(BaseModel):
+    # None means "every student with no sign-up at all (no assigned or
+    # waitlisted section)".
+    student_ids: list[int] | None = None
+
+
+class StudentEmailResult(BaseModel):
+    id: int
+    name: str
+    email: str
+    sent: bool
+    detail: str
+
+
 class TeacherAuthIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr
@@ -293,6 +312,13 @@ class TeacherEmailResult(BaseModel):
     email: str
     sent: bool
     detail: str
+
+
+class TeacherBroadcastIn(BaseModel):
+    # None means "every active teacher authorization".
+    auth_ids: list[int] | None = None
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=5000)
 
 
 class TeamLeaderIn(BaseModel):

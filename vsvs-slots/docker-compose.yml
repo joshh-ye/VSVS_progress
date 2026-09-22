@@ -30,6 +30,13 @@ services:
       CONTROL_PASSWORD: ${CONTROL_PASSWORD:-control1234}
       # Seed demo teachers/students/sections into an empty database
       SEED_DEMO: ${SEED_DEMO:-1}
+      # Outgoing email (control -> teachers/students). Unset SMTP_HOST disables sending.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      FROM_EMAIL: ${FROM_EMAIL:-}
+      FROM_NAME: ${FROM_NAME:-VSVS}
     ports:
       - "8000:8000"
     depends_on:

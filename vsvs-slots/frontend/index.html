@@ -30,7 +30,7 @@
 // #/availability #/opportunities #/schedule #/account
 // =====================================================================
 const app = document.getElementById("app");
-const state = { summary: null, sections: null, avail: null, googleConfigured: null };
+const state = { summary: null, sections: null, avail: null };
 
 function route() { return (location.hash.replace(/^#\/?/, "") || (auth ? "home" : "login")).split("?")[0]; }
 function go(r) { location.hash = "#/" + r; }
@@ -168,16 +168,12 @@ async function homeView() {
 // ---------------------------------------------------------------- calendar import
 async function calendarView() {
   const s = state.summary || await loadSummary();
-  if (state.googleConfigured === null) { try { state.googleConfigured = (await api("/auth/google/status")).configured; } catch (e) { state.googleConfigured = false; } }
   const u = s.user;
   const updated = u.calendar_updated_at ? `<div class="notice ok">Calendar last updated: <b>${fmtStamp(u.calendar_updated_at)}</b> <span class="muted">(${u.calendar_source === "google" ? "Google Calendar" : u.calendar_source === "ics" ? "calendar file" : "manual edits"})</span>. Importing again replaces it.</div>` : "";
   app.innerHTML = `<div class="card">${stepsHtml(s)}
     <h1>Import your calendar</h1>${updated}
     <p>Export your calendar covering the VSVS program dates (roughly the next few months). <b>Your calendar events are treated as times when you are busy.</b> VSVS uses the remaining times to work out when you're available. Nothing is added to your calendar and we don't read event details beyond titles and times.</p>
     <div class="choice">
-      <div class="opt"><h3>Connect Google Calendar</h3><p>Fastest. Read-only access to your busy times.</p>
-        <button class="big" onclick="connectGoogle()" id="gbtn">${u.google_connected ? "Sync Google Calendar again" : "Connect Google Calendar"}</button>
-        ${state.googleConfigured ? "" : `<p class="help" style="margin-top:8px">Not available on this server yet — use a calendar file instead.</p>`}</div>
       <div class="opt"><h3>Upload calendar file (.ics)</h3><p>Works with any calendar app.</p>
         <label class="dropzone" id="dz"><input type="file" id="ics" accept=".ics,text/calendar" onchange="icsPicked()"><span id="dzlabel">Choose a .ics file…</span></label>
         <button class="big" style="margin-top:10px" id="upbtn" onclick="uploadIcs()" disabled>Upload and analyze</button></div>
@@ -188,19 +184,16 @@ async function calendarView() {
       <li>Open <a href="https://calendar.google.com" target="_blank" rel="noopener">calendar.google.com</a> on a computer.</li>
       <li>Click the gear icon → <b>Settings</b> → <b>Import &amp; export</b>.</li>
       <li>Under Export, click <b>Export</b>. A .zip downloads; unzip it to get a .ics file for each calendar.</li>
-      <li>Upload the .ics for your main calendar above. (Tip: the Connect button does this automatically.)</li></ol></details>
-    <details><summary>Apple Calendar (Mac / iCloud)</summary><ol>
+      <li>Upload the .ics for your main calendar above.</li></ol></details>
+    <details open><summary>Apple Calendar (Mac / iCloud)</summary><ol>
       <li>Open the Calendar app on your Mac and select your calendar in the sidebar.</li>
       <li>Choose <b>File → Export → Export…</b> and save the .ics file.</li>
       <li>If your classes live in several calendars, export each one and upload them one at a time — the latest upload replaces earlier ones, so merge them into one calendar first if you can.</li></ol></details>
-    <details><summary>Outlook (Office 365 / Vanderbilt email)</summary><ol>
+    <details open><summary>Outlook (Office 365 / Vanderbilt email)</summary><ol>
       <li>Go to <a href="https://outlook.office.com/calendar" target="_blank" rel="noopener">outlook.office.com/calendar</a>.</li>
       <li>Click the gear icon → <b>View all Outlook settings</b> → <b>Calendar</b> → <b>Shared calendars</b>.</li>
       <li>Under <b>Publish a calendar</b>, pick your calendar, choose "Can view all details", click <b>Publish</b>, then open the <b>ICS</b> link and save the file.</li>
       <li>Upload that .ics file above.</li></ol></details>
-    <details><summary>Brightspace / YES class schedule</summary><ol>
-      <li>Many schedule tools offer "Export to calendar" or "Subscribe (.ics)". Save the .ics file and upload it here.</li>
-      <li>If you only have a link ending in .ics, open it in your browser and save the file.</li></ol></details>
     <p class="help" style="margin-top:10px">Prefer to enter your free times by hand? <a href="#/availability">Mark availability manually</a>.</p>
   </div>`;
 }
@@ -227,34 +220,6 @@ function showImportResult(r) {
     <div class="row"><a class="btn" href="#/availability">Review availability</a><a class="btn ghost" href="#/opportunities">View opportunities</a></div>`;
   document.getElementById("result").scrollIntoView({ behavior: "smooth", block: "center" });
 }
-window.connectGoogle = async () => {
-  const btn = document.getElementById("gbtn"); btn.disabled = true;
-  try {
-    if (auth.user.google_connected) {
-      btn.innerHTML = `<span class="spinner"></span> Syncing…`;
-      const r = await api("/availability/google-live-sync", { method: "POST" });
-      btn.textContent = "Sync Google Calendar again"; btn.disabled = false;
-      return showImportResult(r);
-    }
-    const r = await api("/auth/google/connect");
-    location.href = r.auth_url;
-  } catch (e) { document.getElementById("result").innerHTML = `<div class="notice warn">${esc(e.message)}</div>`; btn.disabled = false; btn.textContent = "Connect Google Calendar"; }
-};
-async function afterGoogleRedirect() {
-  // Google sends the browser back to /#google=connected — pull busy times now.
-  if (!/google=connected/.test(location.hash)) return false;
-  history.replaceState(null, "", location.pathname);
-  if (!auth) return false;
-  app.innerHTML = `<div class="loading"><span class="spinner"></span> Google Calendar connected — reading your busy times…</div>`;
-  try {
-    const me = await api("/auth/me"); auth.user = me; setAuth(auth);
-    const r = await api("/availability/google-live-sync", { method: "POST" });
-    toast(`Google Calendar synced: ${r.busy_blocks} busy periods found.`);
-  } catch (e) { toast(e.message, true); }
-  go("availability");
-  return true;
-}
-
 // ---------------------------------------------------------------- weekly availability preview
 const W = { start: 7, end: 21, px: 48, weekStart: null, edit: false, mode: "free", drag: null };
 function mondayOf(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
@@ -517,7 +482,6 @@ window.setLeader = async (on) => { try { await api("/me/preferences", { method: 
 // ---------------------------------------------------------------- boot
 (async () => {
   if (auth && auth.user && auth.user.role !== "student") return redirectToRoleHome(auth.user.role);
-  if (await afterGoogleRedirect()) return;
   render();
 })();
 </script>

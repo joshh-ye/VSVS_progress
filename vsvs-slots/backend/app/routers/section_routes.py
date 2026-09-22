@@ -7,6 +7,7 @@ from ..auth import current_user, require_role
 from ..database import get_db
 from ..models import ClassSection, Role, Signup, SignupStatus, User
 from ..schemas import SectionDetailOut, SectionIn, SectionOut
+from ..services import notify
 from ..services.matching import run_matching
 from ..services.views import section_detail_out, section_out, student_context
 
@@ -57,10 +58,11 @@ def delete_section(
     if user.role == Role.teacher and section.teacher_id != user.id:
         raise HTTPException(403, "You can only delete your own sections.")
     had_assigned = section.assigned_count > 0
+    seats_before = notify.seat_map(db)
     db.delete(section)
     db.commit()
     if had_assigned:
-        run_matching(db)  # displaced students may fit elsewhere
+        run_matching(db, seats_before)  # displaced students may fit elsewhere
 
 
 @router.post("/{section_id}/signup", response_model=SectionOut)
@@ -83,9 +85,12 @@ def signup(
     # they are free for, freeing this seat.
     db.add(Signup(section_id=section_id, student_id=user.id, status=SignupStatus.waitlisted))
     db.commit()
-    run_matching(db)
+    run_matching(db, notify_skip={user.id})  # the confirmation below covers this student
     db.expire_all()
     section = db.get(ClassSection, section_id)
+    su = next(s for s in section.signups if s.student_id == user.id)
+    seat = notify.seat_map(db, [user.id]).get(user.id)
+    notify.dispatch([notify.signup_confirmation(user, notify.Slot.of(section), su.status, seat)])
     avail, busy = student_context(db, user)
     return section_out(section, user, avail, busy)
 

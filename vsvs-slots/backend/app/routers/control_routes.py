@@ -1,9 +1,14 @@
 """Control (admin) API. Everything here requires the control role and is the
 only place student names + emails are listed together."""
 
+import csv
+import io
 import secrets
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password, require_role
@@ -18,17 +23,23 @@ from ..schemas import (
     PasscodeResetIn,
     PersonOut,
     SectionDetailOut,
+    StudentEditIn,
+    StudentEmailIn,
+    StudentEmailResult,
     StudentRowOut,
     TeacherAuthIn,
     TeacherAuthOut,
+    TeacherBroadcastIn,
     TeacherEmailIn,
     TeacherEmailResult,
     TeamLeaderIn,
 )
 from ..services import mailer
 from ..services.candidates import resolve_candidate_group
+from ..services import notify
 from ..services.matching import run_matching
 from ..services.views import section_detail_out
+from ..validation import allowed_domains_text, is_allowed_student_email
 
 router = APIRouter(prefix="/control", tags=["control"], dependencies=[Depends(require_role(Role.control))])
 
@@ -58,26 +69,101 @@ def sections(db: Session = Depends(get_db)):
     return [section_detail_out(s) for s in rows]
 
 
+def _leads_map(db: Session) -> dict[int, list[int]]:
+    leads: dict[int, list[int]] = {}
+    for s in db.query(ClassSection).filter(ClassSection.team_leader_id.isnot(None)):
+        leads.setdefault(s.team_leader_id, []).append(s.id)
+    return leads
+
+
+def _student_row(u: User, leads: dict[int, list[int]]) -> StudentRowOut:
+    return StudentRowOut(
+        id=u.id,
+        name=u.name,
+        email=u.email,
+        willing_to_be_team_leader=u.willing_to_be_team_leader,
+        calendar_updated_at=u.calendar_updated_at,
+        availability_confirmed_at=u.availability_confirmed_at,
+        assigned_section_ids=[su.section_id for su in u.signups if su.status == SignupStatus.assigned],
+        waitlisted_section_ids=[su.section_id for su in u.signups if su.status == SignupStatus.waitlisted],
+        leads_section_ids=leads.get(u.id, []),
+    )
+
+
 @router.get("/students", response_model=list[StudentRowOut])
 def students(db: Session = Depends(get_db)):
     rows = db.query(User).filter(User.role == Role.student).order_by(User.name).all()
-    leads = {}
-    for s in db.query(ClassSection).filter(ClassSection.team_leader_id.isnot(None)):
-        leads.setdefault(s.team_leader_id, []).append(s.id)
-    return [
-        StudentRowOut(
-            id=u.id,
-            name=u.name,
-            email=u.email,
-            willing_to_be_team_leader=u.willing_to_be_team_leader,
-            calendar_updated_at=u.calendar_updated_at,
-            availability_confirmed_at=u.availability_confirmed_at,
-            assigned_section_ids=[su.section_id for su in u.signups if su.status == SignupStatus.assigned],
-            waitlisted_section_ids=[su.section_id for su in u.signups if su.status == SignupStatus.waitlisted],
-            leads_section_ids=leads.get(u.id, []),
-        )
-        for u in rows
-    ]
+    leads = _leads_map(db)
+    return [_student_row(u, leads) for u in rows]
+
+
+@router.put("/students/{student_id}", response_model=StudentRowOut)
+def edit_student(student_id: int, body: StudentEditIn, db: Session = Depends(get_db)):
+    """Fix a student's name or email (typos at registration, name changes,
+    etc). Doesn't touch their sign-ups, availability, or password."""
+    student = db.get(User, student_id)
+    if not student or student.role != Role.student:
+        raise HTTPException(404, "No such student")
+    email = body.email.lower()
+    if not is_allowed_student_email(email):
+        raise HTTPException(422, f"Email must be {allowed_domains_text()}")
+    student.name = body.name.strip()
+    student.email = email
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Another account already uses that email.")
+    db.refresh(student)
+    return _student_row(student, _leads_map(db))
+
+
+@router.post("/students/email", response_model=list[StudentEmailResult])
+def email_students(body: StudentEmailIn, db: Session = Depends(get_db)):
+    """Reminder email nudging students who haven't signed up for anything
+    yet (no assigned seat and no waitlist entry) to go pick sections. Same
+    per-recipient try/except pipeline as /control/teachers/email, so one bad
+    address doesn't stop the batch."""
+    q = db.query(User).filter(User.role == Role.student)
+    if body.student_ids is not None:
+        q = q.filter(User.id.in_(body.student_ids))
+    students_ = q.order_by(User.name).all()
+    if body.student_ids is None:
+        signed_up_ids = {su.student_id for su in db.query(Signup)}
+        students_ = [u for u in students_ if u.id not in signed_up_ids]
+    results: list[StudentEmailResult] = []
+    for u in students_:
+        try:
+            _send_signup_reminder_email(u)
+            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=True, detail="Reminder sent."))
+        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
+            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=False, detail=str(e)))
+    return results
+
+
+def _send_signup_reminder_email(user: User) -> None:
+    url = FRONTEND_URL
+    text = (
+        f"Hi {user.name},\n\n"
+        f"You haven't signed up for any VSVS class visits yet. Spots fill on a first-come basis, so the sooner "
+        f"you sign up the better your chances.\n\n"
+        f"Tip: sign up for every time slot you're free for, not just one — the matching system uses your full "
+        f"list to find you a seat, and only signing up for one section is the most common reason people don't "
+        f"get placed.\n\n"
+        f"  Log in: {url}\n\n"
+        f"Questions? Just reply to this email.\n\n— VSVS"
+    )
+    html = (
+        f"<p>Hi {user.name},</p>"
+        f"<p>You haven't signed up for any VSVS class visits yet. Spots fill on a first-come basis, so the "
+        f"sooner you sign up the better your chances.</p>"
+        f"<p><b>Tip:</b> sign up for every time slot you're free for, not just one — the matching system uses "
+        f"your full list to find you a seat, and only signing up for one section is the most common reason "
+        f"people don't get placed.</p>"
+        f"<p>Log in: <a href='{url}'>{url}</a></p>"
+        f"<p>Questions? Just reply to this email.</p><p>— VSVS</p>"
+    )
+    mailer.send_email(user.email, "VSVS: sign up for a class visit", text, html)
 
 
 @router.post("/matching/run", response_model=MatchingReport)
@@ -120,6 +206,7 @@ def manual_assign(
     student = db.get(User, body.student_id)
     if not section or not student or student.role != Role.student:
         raise HTTPException(404, "No such section or student")
+    seats_before = notify.seat_map(db, [student.id])
     su = next((s for s in section.signups if s.student_id == student.id), None)
     if su is None:
         su = Signup(section_id=section.id, student_id=student.id, status=body.status)
@@ -139,6 +226,8 @@ def manual_assign(
         section.team_leader_id = None
     db.commit()
     db.refresh(section)
+    seat_after = section.id if body.status == SignupStatus.assigned else None
+    notify.dispatch(notify.assignment_changes(db, seats_before, {student.id: seat_after}))
     return section_detail_out(section)
 
 
@@ -151,14 +240,52 @@ def remove_from_section(section_id: int, student_id: int, db: Session = Depends(
     if not su:
         raise HTTPException(404, "That student isn't in this section")
     freed = su.status == SignupStatus.assigned
+    seats_before = notify.seat_map(db, [student_id])
     if section.team_leader_id == student_id:
         section.team_leader_id = None
     db.delete(su)
     db.commit()
     if freed:
+        notify.dispatch(notify.assignment_changes(db, seats_before, {student_id: None}))
         run_matching(db)
     db.expire_all()
     return section_detail_out(db.get(ClassSection, section_id))
+
+
+# ------------------------------------------------------------------ export
+
+
+def _cell(v) -> str:
+    """Neutralise spreadsheet formulas in user-supplied text."""
+    v = "" if v is None else str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+@router.get("/export/students.csv")
+def export_students_csv(db: Session = Depends(get_db)):
+    """Every student and every sign-up: one row per (student, requested
+    section), plus one row for students with no sign-up at all."""
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["name", "email", "registered", "willing_to_lead", "calendar_imported", "availability_confirmed",
+                "signup_status", "school", "section", "date", "start", "end", "team_leader", "manual_assignment"])
+    yn = lambda b: "yes" if b else "no"
+    for u in db.query(User).filter(User.role == Role.student).order_by(User.name).all():
+        base = [_cell(u.name), _cell(u.email), f"{u.created_at:%Y-%m-%d}", yn(u.willing_to_be_team_leader),
+                yn(u.calendar_updated_at), yn(u.availability_confirmed_at)]
+        signups = sorted(u.signups, key=lambda su: (su.status != SignupStatus.assigned, su.section.day))
+        if not signups:
+            w.writerow(base + ["no sign-up"] + [""] * 7)
+        for su in signups:
+            sec = su.section
+            w.writerow(base + [su.status.value, _cell(sec.school), _cell(sec.name), sec.day.isoformat(),
+                               f"{sec.start_time:%H:%M}", f"{sec.end_time:%H:%M}",
+                               yn(sec.team_leader_id == u.id), yn(su.locked)])
+    return Response(
+        "\ufeff" + out.getvalue(),  # BOM so Excel reads UTF-8 names correctly
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="vsvs-students-{date.today().isoformat()}.csv"'},
+    )
 
 
 # ------------------------------------------------------ teacher passcodes
@@ -248,6 +375,25 @@ def email_teachers(body: TeacherEmailIn, db: Session = Depends(get_db)):
                 _send_passcode_email(auth, passcode)
                 detail = "New passcode issued and emailed."
             results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=True, detail=detail))
+        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
+            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=False, detail=str(e)))
+    return results
+
+
+@router.post("/teachers/email/broadcast", response_model=list[TeacherEmailResult])
+def broadcast_teachers(body: TeacherBroadcastIn, db: Session = Depends(get_db)):
+    """Sends the same subject/body to every (or a chosen subset of) active
+    teacher authorizations, e.g. an announcement unrelated to login/passcode
+    status. Plain text; newlines become <br> for the HTML part."""
+    q = db.query(TeacherAuthorization).filter(TeacherAuthorization.active.is_(True))
+    if body.auth_ids is not None:
+        q = q.filter(TeacherAuthorization.id.in_(body.auth_ids))
+    html = "".join(f"<p>{line}</p>" for line in body.body.split("\n\n"))
+    results: list[TeacherEmailResult] = []
+    for auth in q.order_by(TeacherAuthorization.name).all():
+        try:
+            mailer.send_email(auth.email, body.subject, body.body, html)
+            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=True, detail="Sent."))
         except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
             results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=False, detail=str(e)))
     return results
