@@ -141,6 +141,27 @@ def email_students(body: StudentEmailIn, db: Session = Depends(get_db)):
     return results
 
 
+@router.post("/students/email/assignments", response_model=list[StudentEmailResult])
+def email_assignments(body: StudentEmailIn, db: Session = Depends(get_db)):
+    """On-demand only — control sends this when it decides assignments are
+    ready to announce. Nothing in matching/signup sends this automatically."""
+    q = db.query(User).filter(User.role == Role.student)
+    if body.student_ids is not None:
+        q = q.filter(User.id.in_(body.student_ids))
+    students_ = q.order_by(User.name).all()
+    seats = notify.seat_map(db, [u.id for u in students_])
+    assigned = [u for u in students_ if u.id in seats]
+    results: list[StudentEmailResult] = []
+    for u in assigned:
+        try:
+            to, subject, text, html = notify.current_assignment(u, seats[u.id])
+            mailer.send_email(to, subject, text, html)
+            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=True, detail="Sent."))
+        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
+            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=False, detail=str(e)))
+    return results
+
+
 def _send_signup_reminder_email(user: User) -> None:
     url = FRONTEND_URL
     text = (
@@ -206,7 +227,6 @@ def manual_assign(
     student = db.get(User, body.student_id)
     if not section or not student or student.role != Role.student:
         raise HTTPException(404, "No such section or student")
-    seats_before = notify.seat_map(db, [student.id])
     su = next((s for s in section.signups if s.student_id == student.id), None)
     if su is None:
         su = Signup(section_id=section.id, student_id=student.id, status=body.status)
@@ -226,8 +246,6 @@ def manual_assign(
         section.team_leader_id = None
     db.commit()
     db.refresh(section)
-    seat_after = section.id if body.status == SignupStatus.assigned else None
-    notify.dispatch(notify.assignment_changes(db, seats_before, {student.id: seat_after}))
     return section_detail_out(section)
 
 
@@ -239,15 +257,10 @@ def remove_from_section(section_id: int, student_id: int, db: Session = Depends(
     su = next((s for s in section.signups if s.student_id == student_id), None)
     if not su:
         raise HTTPException(404, "That student isn't in this section")
-    freed = su.status == SignupStatus.assigned
-    seats_before = notify.seat_map(db, [student_id])
     if section.team_leader_id == student_id:
         section.team_leader_id = None
     db.delete(su)
     db.commit()
-    if freed:
-        notify.dispatch(notify.assignment_changes(db, seats_before, {student_id: None}))
-        run_matching(db)
     db.expire_all()
     return section_detail_out(db.get(ClassSection, section_id))
 

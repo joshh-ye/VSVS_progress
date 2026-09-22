@@ -163,7 +163,7 @@ async function refreshSection(updated) {
 }
 window.setLeader = async (id, val) => { try { const u = await api(`/control/sections/${id}/team-leader`, { method: "PUT", body: { student_id: val ? +val : null } }); toast(u.team_leader ? `${u.team_leader.name} is now the team leader.` : "Team leader cleared."); refreshSection(u); } catch (e) { toast(e.message, true); } };
 window.manualAssign = async (id, sid) => { if (!sid) return; try { const u = await api(`/control/sections/${id}/assign`, { method: "POST", body: { student_id: +sid, status: "assigned" } }); toast("Assigned (locked against automatic moves)."); refreshSection(u); } catch (e) { toast(e.message, true); } };
-window.removeStudent = async (id, sid) => { if (!confirm("Remove this student from the section? Matching will run to backfill the seat.")) return; try { const u = await api(`/control/sections/${id}/assign/${sid}`, { method: "DELETE" }); toast("Removed."); S.sections = await api("/control/sections"); S.summary = await api("/control/summary"); S.students = await api("/control/students"); dashboardView(); } catch (e) { toast(e.message, true); } };
+window.removeStudent = async (id, sid) => { if (!confirm("Remove this student from the section? The seat stays open until you run matching again.")) return; try { const u = await api(`/control/sections/${id}/assign/${sid}`, { method: "DELETE" }); toast("Removed."); S.sections = await api("/control/sections"); S.summary = await api("/control/summary"); S.students = await api("/control/students"); dashboardView(); } catch (e) { toast(e.message, true); } };
 window.runMatching = async () => { try { S.report = await api("/control/matching/run", { method: "POST" }); toast(`Matching done: ${S.report.placed_total} students placed.`); location.hash = "#/matching"; } catch (e) { toast(e.message, true); } };
 
 // ---------------------------------------------------------------- students
@@ -178,9 +178,12 @@ async function studentsView() {
     <td>${st.assigned_section_ids.length ? st.assigned_section_ids.map(secName).map(esc).join("<br>") : `<span class="badge needs">unassigned</span>`}</td>
     <td class="muted">${st.waitlisted_section_ids.length ? st.waitlisted_section_ids.map(secName).map(esc).join("<br>") : "—"}</td>
     <td><button class="ghost sm" onclick="editStudent(${st.id})">Edit</button></td></tr>`).join("");
+  const assignedCount = S.students.filter(s => s.assigned_section_ids.length).length;
   app.innerHTML = `<div class="card"><div class="row between"><h2>Students (${S.students.length})</h2><span class="muted small">${S.students.filter(s => s.willing_to_be_team_leader).length} willing to be team leaders</span>
       <button class="ghost sm" onclick="emailNoSignupStudents()">Remind students who haven't signed up (${noSignup.length})</button>
+      <button class="ghost sm" onclick="emailAssignedStudents()">Email students about their sections (${assignedCount})</button>
       <button class="ghost sm" onclick="downloadStudentsCsv(this)">Download CSV</button></div>
+    <p class="muted small">Assignments aren't announced automatically — run matching from the Matching tab, review it, then use this button when you're ready to tell students.</p>
     <div id="studentemailresult"></div>
     <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Willing to lead</th><th>Calendar</th><th>Availability</th><th>Assigned section</th><th>Waitlisted</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="emptystate">No students yet.</td></tr>`}</tbody></table></div></div>`;
 }
@@ -221,6 +224,17 @@ window.emailNoSignupStudents = async () => {
   if (!confirm(`Email ${noSignup.length} student(s) who haven't signed up for anything yet?`)) return;
   try {
     const results = await api("/control/students/email", { method: "POST", body: { student_ids: null } });
+    const rows = results.map(r => `<div>${r.sent ? "✓" : "✗"} <b>${esc(r.name)}</b> (${esc(r.email)}) — ${esc(r.detail)}</div>`).join("");
+    document.getElementById("studentemailresult").innerHTML = `<div class="notice ${results.every(r => r.sent) ? "ok" : "warn"}">${rows}</div>`;
+  } catch (e) { toast(e.message, true); }
+};
+
+window.emailAssignedStudents = async () => {
+  const assigned = S.students.filter(st => st.assigned_section_ids.length);
+  if (!assigned.length) { toast("No students hold a seat yet."); return; }
+  if (!confirm(`Email ${assigned.length} student(s) their assigned section?`)) return;
+  try {
+    const results = await api("/control/students/email/assignments", { method: "POST", body: { student_ids: null } });
     const rows = results.map(r => `<div>${r.sent ? "✓" : "✗"} <b>${esc(r.name)}</b> (${esc(r.email)}) — ${esc(r.detail)}</div>`).join("");
     document.getElementById("studentemailresult").innerHTML = `<div class="notice ${results.every(r => r.sent) ? "ok" : "warn"}">${rows}</div>`;
   } catch (e) { toast(e.message, true); }

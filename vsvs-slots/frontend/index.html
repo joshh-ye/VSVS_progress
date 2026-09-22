@@ -440,10 +440,9 @@ function oppCard(s) {
 }
 window.signup = async (id, conflict) => {
   if (conflict && !confirm("Your calendar shows a conflict at this time. Sign up anyway?")) return;
-  if (state.summary && state.summary.assignments.length && !confirm("You already have an assignment. This request will be a backup on the waitlist unless you cancel the other one. Continue?")) return;
   try {
     const r = await api(`/sections/${id}/signup`, { method: "POST" });
-    toast(r.my_status === "assigned" ? `You're assigned to ${r.name} — this covers every weekly visit of the class.` : `Added to the waitlist for ${r.name} (all weekly visits).`);
+    toast(`Added to the waitlist for ${r.name} (all weekly visits). Sign up for every slot you're free for — it only helps your odds.`);
     state.summary = null; await Promise.all([loadSections(), loadSummary()]); drawMonth();
   } catch (e) { toast(e.message, true); }
 };

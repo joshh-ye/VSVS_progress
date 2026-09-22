@@ -18,7 +18,6 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..models import Availability, ClassSection, Signup, SignupStatus, User
-from . import notify
 
 
 def student_free_for(availabilities: list[Availability], section: ClassSection) -> bool:
@@ -60,13 +59,12 @@ def _try_place(
     return False
 
 
-def run_matching(db: Session, seats_before: dict | None = None, notify_skip=frozenset()) -> dict:
-    """Recompute assignments and email every student whose seat changed.
-    `seats_before` (notify.seat_map) lets a caller that already removed a
-    section describe the seats it destroyed; `notify_skip` lists students the
-    caller emails itself."""
-    if seats_before is None:
-        seats_before = notify.seat_map(db)
+def run_matching(db: Session) -> dict:
+    """Recompute assignments. Only ever called explicitly by control (the
+    "run matching" action) — nothing in the student/teacher routes triggers
+    this automatically, so a sign-up or a section edit never assigns anyone
+    on its own. Students are emailed about their section separately, when
+    control decides to (see /control/students/email/assignments)."""
     sections = db.query(ClassSection).all()
     signups = db.query(Signup).all()
 
@@ -149,7 +147,6 @@ def run_matching(db: Session, seats_before: dict | None = None, notify_skip=froz
             s.team_leader_id = None
 
     db.commit()
-    notify.dispatch(notify.assignment_changes(db, seats_before, {sid: assignment.get(sid) for sid in set(seats_before) | set(assignment)}, notify_skip))
     return {
         "moved": moved,
         "promoted": promoted,

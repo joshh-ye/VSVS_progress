@@ -91,51 +91,24 @@ def welcome(user: User) -> Message:
     return _compose(user, "Welcome to VSVS", [
         "Your VSVS volunteer account is ready.",
         "Next: connect your calendar or set your availability, then request the class sections you'd like. "
-        "You'll get an email whenever you're assigned a seat or your assignment changes.",
+        "Requests go on a waitlist; control reviews everyone's requests together and emails you once seats are decided.",
     ])
 
 
-def signup_confirmation(user: User, requested: Slot, status: SignupStatus, seat: Slot | None, series_weeks: int = 1) -> Message:
+def signup_confirmation(user: User, requested: Slot, series_weeks: int = 1) -> Message:
+    """Sent right after a student requests a section. Nothing is assigned
+    yet at this point — matching only runs when control decides to — so
+    this is always a waitlist confirmation, never a seat."""
     weekly_note = f" This request covers all {series_weeks} weekly visits of this class — you're in for the whole run, not just this date." if series_weeks > 1 else ""
-    if status == SignupStatus.assigned:
-        return _compose(user, "VSVS: you're signed up", [f"You have a seat in this section:{weekly_note}"], [requested])
-    paras = [f"Your request for this section is on the waitlist. We'll email you if a seat opens up:{weekly_note}"]
-    slots = [requested]
+    paras = [f"Your request for this section is on the waitlist. We'll email you once seats are decided.{weekly_note}"]
+    return _compose(user, "VSVS: request received", paras, [requested])
+
+
+def current_assignment(user: User, seat: Slot | None) -> Message:
+    """Control-triggered, on demand (see /control/students/email/assignments)
+    — tells a student their section as it stands right now. Not sent
+    automatically by matching."""
     if seat:
-        paras.append("You still hold a seat here:")
-        slots.append(seat)
-    return _compose(user, "VSVS: you're on the waitlist", paras, slots)
-
-
-def assignment_changes(
-    db: Session, before: dict[int, Slot], after: dict[int, int | None], skip=frozenset()
-) -> list[Message]:
-    """Messages for every student whose seat differs between `before` and
-    `after` (student id -> section id or None). `before` may be missing a
-    student (they had no seat)."""
-    changed = [
-        sid
-        for sid in set(before) | set(after)
-        if sid not in skip and (before[sid].section_id if sid in before else None) != after.get(sid)
-    ]
-    if not changed:
-        return []
-    users = {u.id: u for u in db.query(User).filter(User.id.in_(changed)).all()}
-    new_ids = {after[sid] for sid in changed if after.get(sid) is not None}
-    new_slots = {s.id: Slot.of(s) for s in db.query(ClassSection).filter(ClassSection.id.in_(new_ids)).all()} if new_ids else {}
-    out: list[Message] = []
-    for sid in changed:
-        user, old, new = users.get(sid), before.get(sid), new_slots.get(after.get(sid))
-        if not user:
-            continue
-        if new and old:
-            out.append(_compose(user, "VSVS: your section changed",
-                                ["To make the schedule work, you've been moved. Your new section:"], [new],
-                                note=f"You were previously in: {old.name}, {old.when}."))
-        elif new:
-            out.append(_compose(user, "VSVS: you have a seat", ["You've been assigned a seat in this section:"], [new]))
-        elif old:
-            out.append(_compose(user, "VSVS: you're no longer assigned",
-                                ["You no longer have a seat in this section. You may be placed elsewhere as things change:"], [old]))
-    return out
+        return _compose(user, "VSVS: your section", ["Here's your VSVS section:"], [seat])
+    return _compose(user, "VSVS: your section", ["You don't currently hold a seat in any section. You're on the waitlist and will be emailed if that changes."])
 
