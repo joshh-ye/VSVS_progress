@@ -2,6 +2,7 @@ import enum
 from datetime import date, datetime, time
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Date,
     DateTime,
@@ -196,6 +197,21 @@ class Signup(Base):
 
     section: Mapped[ClassSection] = relationship(back_populates="signups")
     student: Mapped[User] = relationship(back_populates="signups", foreign_keys=[student_id])
+
+
+class ScheduleSkip(Base):
+    """One class's use of its single "skip this week" action — recorded so
+    it can be undone once, and so a class can't use the shared makeup week
+    twice. `snapshot` maps ClassSection id (as a string, JSON keys are
+    always strings) to that section's day (ISO date) before the skip."""
+
+    __tablename__ = "schedule_skips"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class BusyBlock(Base):

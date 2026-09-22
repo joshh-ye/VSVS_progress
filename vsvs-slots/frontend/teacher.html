@@ -63,6 +63,7 @@ async function dashboard() {
   app.innerHTML = `<div class="loading"><span class="spinner"></span> Loading…</div>`;
   let mine; try { mine = await api("/sections/mine"); } catch (e) { app.innerHTML = `<div class="notice bad">${esc(e.message)}</div>`; return; }
   S.mine = mine;
+  if (!S.makeupWeek) { try { S.makeupWeek = await api("/sections/makeup-week"); } catch (e) { S.makeupWeek = null; } }
   const lastSchool = mine.length ? mine[mine.length - 1].school : "";
   const today = isoDate(new Date());
   const groups = {}; for (const s of mine) (groups[s.day] ||= []).push(s);
@@ -85,8 +86,15 @@ async function dashboard() {
     ${mine.length ? Object.keys(groups).map(d => `<h3 style="margin-top:14px">${fmtLongDate(d)}</h3>${groups[d].map(secCard).join("")}`).join("") : `<div class="emptystate"><div class="ico">🏫</div>No sections yet — add your first one above.</div>`}
   </div>`;
 }
+function hasActiveSkip(s) {
+  if (!S.makeupWeek) return false;
+  return S.mine.some(x => x.name === s.name && x.day >= S.makeupWeek.start && x.day <= S.makeupWeek.end);
+}
 function secCard(s) {
   const people = s.assigned.map(a => `<div class="person">${esc(a.student.name)} <span class="em">${esc(a.student.email)}</span>${s.team_leader && s.team_leader.id === a.student.id ? `<span class="chip lead">Team leader</span>` : ""}</div>`).join("");
+  const skipBtn = hasActiveSkip(s)
+    ? `<button class="ghost sm" onclick="unskipWeek(${s.id})">Undo skip</button>`
+    : `<button class="ghost sm" onclick="skipWeek(${s.id})">Skip this week</button>`;
   return `<div class="opp">
     <div><div class="title">${esc(s.name)} <span class="badge ${s.fill_status}">${s.assigned_count} / ${s.capacity} assigned${s.fill_status === "needs" ? ` · needs ${s.open_spots}` : s.fill_status === "empty" ? " · no volunteers yet" : " ✓"}</span></div>
       <div class="meta"><span>${fmtRange(s.start_time, s.end_time)}</span>${s.location ? `<span>${esc(s.location)}</span>` : ""}<span>${esc(s.school)}</span></div>
@@ -94,7 +102,7 @@ function secCard(s) {
       ${people ? `<div style="margin-top:8px">${people}</div>` : ""}
       ${s.waitlist_count ? `<div class="note muted">${s.waitlist_count} on waitlist</div>` : ""}
     </div>
-    <div class="actions"><button class="ghost sm" onclick="editSection(${s.id})">Edit</button><button class="ghost sm" onclick="skipWeek(${s.id})">Skip this week</button><button class="danger sm" onclick="delSection(${s.id})">Delete</button></div></div>`;
+    <div class="actions"><button class="ghost sm" onclick="editSection(${s.id})">Edit</button>${skipBtn}<button class="danger sm" onclick="delSection(${s.id})">Delete</button></div></div>`;
 }
 window.skipWeek = async (id) => {
   const s = S.mine.find(x => x.id === id);
@@ -103,6 +111,14 @@ window.skipWeek = async (id) => {
   try {
     await api(`/sections/${id}/skip`, { method: "POST" });
     toast("Week skipped — later weeks shifted up, and the makeup week now hosts the final visit.");
+    dashboard();
+  } catch (e) { toast(e.message, true); }
+};
+window.unskipWeek = async (id) => {
+  if (!confirm("Undo this skip? Every affected week moves back to its original date.")) return;
+  try {
+    await api(`/sections/${id}/unskip`, { method: "POST" });
+    toast("Skip undone — dates restored.");
     dashboard();
   } catch (e) { toast(e.message, true); }
 };

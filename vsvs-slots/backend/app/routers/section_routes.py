@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..auth import current_user, require_role
 from ..config import MAKEUP_WEEK_END, MAKEUP_WEEK_START
 from ..database import get_db
-from ..models import ClassSection, Role, Signup, SignupStatus, User
+from ..models import ClassSection, Role, ScheduleSkip, Signup, SignupStatus, User
 from ..schemas import SectionDetailOut, SectionIn, SectionOut
 from ..services import notify
 from ..services.views import section_detail_out, section_out, student_context
@@ -39,6 +39,11 @@ def list_sections(user: User = Depends(current_user), db: Session = Depends(get_
     """All sections. Students get their own availability/status per section."""
     avail, busy = student_context(db, user)
     return [section_out(s, user, avail, busy) for s in _ordered(db).all()]
+
+
+@router.get("/makeup-week")
+def makeup_week(user: User = Depends(require_role(Role.teacher, Role.control))):
+    return {"start": MAKEUP_WEEK_START, "end": MAKEUP_WEEK_END}
 
 
 @router.get("/mine", response_model=list[SectionDetailOut])
@@ -103,13 +108,13 @@ def skip_week(
         raise HTTPException(404, "No such section")
     if user.role == Role.teacher and section.teacher_id != user.id:
         raise HTTPException(403, "You can only edit your own sections.")
-    full_series = (
-        db.query(ClassSection)
-        .filter(ClassSection.teacher_id == section.teacher_id, ClassSection.name == section.name)
-        .all()
+    existing = (
+        db.query(ScheduleSkip)
+        .filter(ScheduleSkip.teacher_id == section.teacher_id, ScheduleSkip.name == section.name)
+        .first()
     )
-    if any(MAKEUP_WEEK_START <= s.day <= MAKEUP_WEEK_END for s in full_series):
-        raise HTTPException(422, "This class already used its makeup week — only one week can be skipped per class.")
+    if existing:
+        raise HTTPException(422, "This class already used its makeup week — only one week can be skipped per class. Undo it first to redo.")
     series = _series(db, section)
     idx = next((i for i, s in enumerate(series) if s.id == section.id), None)
     if idx is None:
@@ -123,9 +128,41 @@ def skip_week(
     )
     if makeup_day is None or makeup_day <= tail[-1].day:
         raise HTTPException(422, "The makeup week doesn't include this class's weekday, or is not after its last scheduled visit.")
+    snapshot = {str(s.id): s.day.isoformat() for s in tail}
     new_days = [s.day for s in tail[1:]] + [makeup_day]
     for s, new_day in zip(tail, new_days):
         s.day = new_day
+    db.add(ScheduleSkip(teacher_id=section.teacher_id, name=section.name, snapshot=snapshot))
+    db.commit()
+    db.refresh(section)
+    return section_detail_out(section)
+
+
+@router.post("/{section_id}/unskip", response_model=SectionDetailOut)
+def undo_skip_week(
+    section_id: int,
+    user: User = Depends(require_role(Role.teacher, Role.control)),
+    db: Session = Depends(get_db),
+):
+    """Reverses the one active skip_week for this class, restoring every
+    affected week's original date. Available once per skip."""
+    section = db.get(ClassSection, section_id)
+    if not section:
+        raise HTTPException(404, "No such section")
+    if user.role == Role.teacher and section.teacher_id != user.id:
+        raise HTTPException(403, "You can only edit your own sections.")
+    skip = (
+        db.query(ScheduleSkip)
+        .filter(ScheduleSkip.teacher_id == section.teacher_id, ScheduleSkip.name == section.name)
+        .first()
+    )
+    if not skip:
+        raise HTTPException(404, "This class has no skipped week to undo.")
+    for sid, iso_day in skip.snapshot.items():
+        row = db.get(ClassSection, int(sid))
+        if row:
+            row.day = date.fromisoformat(iso_day)
+    db.delete(skip)
     db.commit()
     db.refresh(section)
     return section_detail_out(section)
