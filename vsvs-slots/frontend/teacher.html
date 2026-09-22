@@ -114,6 +114,7 @@ window.editSection = (id) => {
       <label class="field">Volunteers needed<input id="es_capacity" type="number" min="1" max="50" value="${s.capacity}" required></label>
       <label class="field">Notes for volunteers<input id="es_notes" value="${esc(s.notes || "")}"></label>
     </div>
+    <p class="muted small">Changing the date or time keeps the same roster — assigned volunteers aren't dropped even if they look busy at the new time.</p>
     <div class="err" id="es_err"></div>
     <div class="row"><button class="ghost sm" id="es_cancel">Cancel</button><button class="sm" id="es_save">Save</button></div>
   </div>`;

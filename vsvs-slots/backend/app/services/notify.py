@@ -95,10 +95,11 @@ def welcome(user: User) -> Message:
     ])
 
 
-def signup_confirmation(user: User, requested: Slot, status: SignupStatus, seat: Slot | None) -> Message:
+def signup_confirmation(user: User, requested: Slot, status: SignupStatus, seat: Slot | None, series_weeks: int = 1) -> Message:
+    weekly_note = f" This request covers all {series_weeks} weekly visits of this class — you're in for the whole run, not just this date." if series_weeks > 1 else ""
     if status == SignupStatus.assigned:
-        return _compose(user, "VSVS: you're signed up", ["You have a seat in this section:"], [requested])
-    paras = ["Your request for this section is on the waitlist. We'll email you if a seat opens up:"]
+        return _compose(user, "VSVS: you're signed up", [f"You have a seat in this section:{weekly_note}"], [requested])
+    paras = [f"Your request for this section is on the waitlist. We'll email you if a seat opens up:{weekly_note}"]
     slots = [requested]
     if seat:
         paras.append("You still hold a seat here:")

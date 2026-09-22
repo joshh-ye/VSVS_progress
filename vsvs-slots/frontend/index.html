@@ -382,7 +382,7 @@ async function opportunitiesView() {
   app.innerHTML = `<div class="card">${stepsHtml(s)}
     <h1>VSVS opportunities</h1>
     ${noCal ? `<div class="notice warn">You haven't imported a calendar, so we can't check for conflicts yet. <a href="#/calendar">Import your calendar</a> to see which visits fit your schedule.</div>` : !s.steps.availability ? `<div class="notice warn">You haven't confirmed your availability yet. <a href="#/availability">Review and confirm</a> so your assignment uses the right schedule.</div>` : ""}
-    <p class="muted small">Each visit is one class section on one date. Sign up for any you're free for; you'll be assigned one seat, and extra requests stay on the waitlist as backups.</p>
+    <p class="muted small">Classes meet weekly for several weeks. Signing up for one date enrolls you in the whole weekly series with the same class; you'll be assigned one seat, and extra requests stay on the waitlist as backups.</p>
     <div class="legend"><span><span class="dot available"></span> Available</span><span><span class="dot conflict"></span> Conflict</span><span><span class="dot assigned"></span> Assigned</span><span><span class="dot waitlisted"></span> Waitlisted / full</span></div>
     <div class="month" id="month"></div>
     <div id="daylist" style="margin-top:16px"></div>
@@ -443,13 +443,13 @@ window.signup = async (id, conflict) => {
   if (state.summary && state.summary.assignments.length && !confirm("You already have an assignment. This request will be a backup on the waitlist unless you cancel the other one. Continue?")) return;
   try {
     const r = await api(`/sections/${id}/signup`, { method: "POST" });
-    toast(r.my_status === "assigned" ? `You're assigned to ${r.name} on ${fmtDate(r.day)}.` : `Added to the waitlist for ${r.name}.`);
+    toast(r.my_status === "assigned" ? `You're assigned to ${r.name} — this covers every weekly visit of the class.` : `Added to the waitlist for ${r.name} (all weekly visits).`);
     state.summary = null; await Promise.all([loadSections(), loadSummary()]); drawMonth();
   } catch (e) { toast(e.message, true); }
 };
 window.cancelSignup = async (id) => {
-  if (!confirm("Cancel this request?")) return;
-  try { await api(`/sections/${id}/signup`, { method: "DELETE" }); toast("Cancelled."); state.summary = null; await Promise.all([loadSections(), loadSummary()]); if (route() === "schedule") return render(); drawMonth(); }
+  if (!confirm("Cancel this request? This leaves every weekly visit of the class, not just this date.")) return;
+  try { await api(`/sections/${id}/signup`, { method: "DELETE" }); toast("Cancelled all weekly visits of this class."); state.summary = null; await Promise.all([loadSections(), loadSummary()]); if (route() === "schedule") return render(); drawMonth(); }
   catch (e) { toast(e.message, true); }
 };
 
