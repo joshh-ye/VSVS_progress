@@ -46,6 +46,29 @@ def create_section(
     return section_detail_out(section)
 
 
+@router.put("/{section_id}", response_model=SectionDetailOut)
+def update_section(
+    section_id: int,
+    body: SectionIn,
+    user: User = Depends(require_role(Role.teacher, Role.control)),
+    db: Session = Depends(get_db),
+):
+    if body.end_time <= body.start_time:
+        raise HTTPException(422, "End time must be after start time.")
+    section = db.get(ClassSection, section_id)
+    if not section:
+        raise HTTPException(404, "No such section")
+    if user.role == Role.teacher and section.teacher_id != user.id:
+        raise HTTPException(403, "You can only edit your own sections.")
+    seats_before = notify.seat_map(db)
+    for field, value in body.model_dump().items():
+        setattr(section, field, value)
+    db.commit()
+    run_matching(db, seats_before)  # day/time/capacity changes can move who fits
+    db.refresh(section)
+    return section_detail_out(section)
+
+
 @router.delete("/{section_id}", status_code=204)
 def delete_section(
     section_id: int,
