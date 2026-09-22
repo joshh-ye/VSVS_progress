@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from ..auth import current_user, require_role
 from ..database import get_db
 from ..models import ClassSection, Role, Signup, SignupStatus, User
-from ..schemas import SectionDetailOut, SectionIn, SectionOut
+from ..schemas import SectionDetailOut, SectionIn, SectionOut, SkipWeekIn
 from ..services import notify
 from ..services.views import section_detail_out, section_out, student_context
 
@@ -77,6 +77,38 @@ def update_section(
         raise HTTPException(403, "You can only edit your own sections.")
     for field, value in body.model_dump().items():
         setattr(section, field, value)
+    db.commit()
+    db.refresh(section)
+    return section_detail_out(section)
+
+
+@router.post("/{section_id}/skip", response_model=SectionDetailOut)
+def skip_week(
+    section_id: int,
+    body: SkipWeekIn,
+    user: User = Depends(require_role(Role.teacher, Role.control)),
+    db: Session = Depends(get_db),
+):
+    """Cancel this one week's visit for a break — the class simply doesn't
+    meet that week. Every later week in the series shifts one slot earlier
+    to close the gap, and the freed-up week at the end of the run moves to
+    `makeup_day`, so the series keeps the same total number of visits and
+    every roster (already identical across weeks) carries over untouched."""
+    section = db.get(ClassSection, section_id)
+    if not section:
+        raise HTTPException(404, "No such section")
+    if user.role == Role.teacher and section.teacher_id != user.id:
+        raise HTTPException(403, "You can only edit your own sections.")
+    series = _series(db, section)
+    idx = next((i for i, s in enumerate(series) if s.id == section.id), None)
+    if idx is None:
+        raise HTTPException(422, "This section has already happened.")
+    tail = series[idx:]
+    if body.makeup_day <= tail[-1].day:
+        raise HTTPException(422, "The makeup date must be after the series' last currently-scheduled visit.")
+    new_days = [s.day for s in tail[1:]] + [body.makeup_day]
+    for s, new_day in zip(tail, new_days):
+        s.day = new_day
     db.commit()
     db.refresh(section)
     return section_detail_out(section)

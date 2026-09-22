@@ -66,6 +66,14 @@ class SectionIn(BaseModel):
     min_size: int = Field(default=2, ge=1, le=50)
 
 
+class SkipWeekIn(BaseModel):
+    # The date this week's cancelled visit moves to, at the end of the
+    # series — everything between the skipped week and the old end shifts
+    # one slot earlier to close the gap. Must be after the series' last
+    # currently-scheduled date.
+    makeup_day: date
+
+
 class PersonOut(BaseModel):
     """Name + email. Only ever returned to control/teacher views."""
 
