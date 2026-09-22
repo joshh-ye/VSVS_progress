@@ -44,20 +44,31 @@ from ..validation import allowed_domains_text, is_allowed_student_email
 router = APIRouter(prefix="/control", tags=["control"], dependencies=[Depends(require_role(Role.control))])
 
 
+def _series_reps(db: Session) -> list[ClassSection]:
+    """One ClassSection per recurring weekly class (same teacher + name) —
+    the earliest instance stands in for the whole series. Sections repeat
+    identically every week, so counting every week's row separately would
+    inflate section/position counts by the number of weeks in the program."""
+    reps: dict[tuple[int, str], ClassSection] = {}
+    for s in db.query(ClassSection).order_by(ClassSection.day).all():
+        reps.setdefault((s.teacher_id, s.name), s)
+    return list(reps.values())
+
+
 @router.get("/summary", response_model=ControlSummaryOut)
 def summary(db: Session = Depends(get_db)):
     students = db.query(User).filter(User.role == Role.student).all()
-    sections = db.query(ClassSection).all()
+    reps = _series_reps(db)
     assigned_ids = {su.student_id for su in db.query(Signup).filter(Signup.status == SignupStatus.assigned)}
     waitlisted_ids = {su.student_id for su in db.query(Signup).filter(Signup.status == SignupStatus.waitlisted)}
     return ControlSummaryOut(
         students=len(students),
-        sections=len(sections),
+        sections=len(reps),
         assigned=len(assigned_ids),
         unassigned=len([s for s in students if s.id not in assigned_ids]),
-        unfilled_positions=sum(s.open_spots for s in sections),
+        unfilled_positions=sum(s.open_spots for s in reps),
         waitlisted=len(waitlisted_ids - assigned_ids),
-        sections_without_leader=sum(1 for s in sections if s.team_leader_id is None),
+        sections_without_leader=sum(1 for s in reps if s.team_leader_id is None),
         teachers=db.query(User).filter(User.role == Role.teacher).count(),
         calendars_imported=sum(1 for s in students if s.calendar_updated_at is not None),
     )

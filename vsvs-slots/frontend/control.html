@@ -25,7 +25,7 @@
 <script src="common.js"></script>
 <script>
 const app = document.getElementById("app");
-const S = { summary: null, sections: null, students: null, teachers: null, candidates: null, open: new Set(), filters: { school: "", date: "", teacher: "", section: "", status: "" }, report: null };
+const S = { summary: null, sections: null, students: null, teachers: null, candidates: null, open: new Set(), filters: { school: "", date: "", teacher: "", section: "", status: "" }, report: null, oneWeek: true };
 function route() { return location.hash.replace(/^#\/?/, "") || "dashboard"; }
 window.addEventListener("hashchange", render);
 
@@ -90,7 +90,8 @@ async function dashboardView() {
       <div class="stat"><div class="v">${m.calendars_imported}<span class="muted" style="font-size:14px">/${m.students}</span></div><div class="l">Calendars imported</div></div>
     </div>
     ${candidatesPanel()}
-    <div class="card"><div class="row between"><h2>Class sections</h2><div class="row"><button class="ghost sm" onclick="expandAll(true)">Expand all</button><button class="ghost sm" onclick="expandAll(false)">Collapse</button><button class="sm" onclick="runMatching()">Run matching</button></div></div>
+    <div class="card"><div class="row between"><h2>Class sections</h2><div class="row"><label class="row" style="gap:6px"><input type="checkbox" id="oneweek" ${S.oneWeek ? "checked" : ""} onchange="setOneWeek(this.checked)"> <span class="small">Show one week only</span></label><button class="ghost sm" onclick="expandAll(true)">Expand all</button><button class="ghost sm" onclick="expandAll(false)">Collapse</button><button class="sm" onclick="runMatching()">Run matching</button></div></div>
+      <p class="muted small">${S.oneWeek ? "Each class repeats weekly with the same roster — showing one representative week. Unassigned/waitlist actions still apply to every week." : "Showing every week individually."}</p>
       <div class="filters">
         <label class="field">School<select id="f_school" onchange="setFilter('school',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.school)).map(x => `<option ${S.filters.school === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
         <label class="field">Date<select id="f_date" onchange="setFilter('date',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.day)).map(x => `<option value="${x}" ${S.filters.date === x ? "selected" : ""}>${fmtDate(x)}</option>`).join("")}</select></label>
@@ -103,12 +104,24 @@ async function dashboardView() {
 }
 function uniq(a) { return [...new Set(a)]; }
 window.setFilter = (k, v) => { S.filters[k] = v; drawSections(); };
+window.setOneWeek = (v) => { S.oneWeek = v; dashboardView(); };
+// One row per recurring class (same teacher + name) — the earliest
+// instance stands in for the whole weekly-repeating series.
+function seriesReps(list) {
+  const reps = new Map();
+  for (const s of [...list].sort((a, b) => a.day.localeCompare(b.day))) {
+    const key = `${s.teacher.id}|${s.name}`;
+    if (!reps.has(key)) reps.set(key, s);
+  }
+  return [...reps.values()];
+}
 window.expandAll = (on) => { S.open = on ? new Set(S.sections.map(s => s.id)) : new Set(); drawSections(); };
 window.toggleSec = (id) => { S.open.has(id) ? S.open.delete(id) : S.open.add(id); drawSections(); };
 
 function filtered() {
   const f = S.filters;
-  return S.sections.filter(s => (!f.school || s.school === f.school) && (!f.date || s.day === f.date) && (!f.teacher || s.teacher.name === f.teacher)
+  const base = S.oneWeek && !f.date ? seriesReps(S.sections) : S.sections;
+  return base.filter(s => (!f.school || s.school === f.school) && (!f.date || s.day === f.date) && (!f.teacher || s.teacher.name === f.teacher)
     && (!f.section || s.name.toLowerCase().includes(f.section.toLowerCase()))
     && (!f.status || (f.status === "noleader" ? !s.team_leader : f.status === "waitlist" ? s.waitlist_count > 0 : s.fill_status === f.status)));
 }
