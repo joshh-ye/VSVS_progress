@@ -90,13 +90,17 @@ function hasActiveSkip(s) {
   if (!S.makeupWeek) return false;
   return S.mine.some(x => x.name === s.name && x.day >= S.makeupWeek.start && x.day <= S.makeupWeek.end);
 }
+function isMakeupVisit(s) {
+  return !!S.makeupWeek && s.day >= S.makeupWeek.start && s.day <= S.makeupWeek.end;
+}
 function secCard(s) {
   const people = s.assigned.map(a => `<div class="person">${esc(a.student.name)} <span class="em">${esc(a.student.email)}</span>${s.team_leader && s.team_leader.id === a.student.id ? `<span class="chip lead">Team leader</span>` : ""}</div>`).join("");
   const skipBtn = hasActiveSkip(s)
     ? `<button class="ghost sm" onclick="unskipWeek(${s.id})">Undo skip</button>`
     : `<button class="ghost sm" onclick="skipWeek(${s.id})">Skip this week</button>`;
-  return `<div class="opp">
-    <div><div class="title">${esc(s.name)} <span class="badge ${s.fill_status}">${s.assigned_count} / ${s.capacity} assigned${s.fill_status === "needs" ? ` · needs ${s.open_spots}` : s.fill_status === "empty" ? " · no volunteers yet" : " ✓"}</span></div>
+  const makeup = isMakeupVisit(s);
+  return `<div class="opp${makeup ? " makeup" : ""}">
+    <div><div class="title">${esc(s.name)} <span class="badge ${s.fill_status}">${s.assigned_count} / ${s.capacity} assigned${s.fill_status === "needs" ? ` · needs ${s.open_spots}` : s.fill_status === "empty" ? " · no volunteers yet" : " ✓"}</span>${makeup ? ` <span class="badge makeup">↩ Makeup visit — a week was skipped</span>` : ""}</div>
       <div class="meta"><span>${fmtRange(s.start_time, s.end_time)}</span>${s.location ? `<span>${esc(s.location)}</span>` : ""}<span>${esc(s.school)}</span></div>
       ${s.team_leader ? `<div class="note leader">★ Team leader: ${esc(s.team_leader.name)} (${esc(s.team_leader.email)})</div>` : `<div class="note muted">Team leader not assigned yet</div>`}
       ${people ? `<div style="margin-top:8px">${people}</div>` : ""}

@@ -58,7 +58,11 @@ function loginView() {
 }
 window.doLogin = async (ev) => { ev.preventDefault(); try { const r = await api("/auth/login", { method: "POST", body: { email: document.getElementById("email").value.trim(), password: document.getElementById("pw").value } }); if (r.user.role !== "control") { document.getElementById("err").textContent = "This sign-in is for VSVS control accounts only."; return false; } setAuth(r); render(); } catch (e) { document.getElementById("err").textContent = e.message; } return false; };
 
-async function loadAll() { [S.summary, S.sections, S.students, S.candidates] = await Promise.all([api("/control/summary"), api("/control/sections"), api("/control/students"), api("/control/candidates")]); }
+async function loadAll() {
+  [S.summary, S.sections, S.students, S.candidates] = await Promise.all([api("/control/summary"), api("/control/sections"), api("/control/students"), api("/control/candidates")]);
+  if (!S.makeupWeek) { try { S.makeupWeek = await api("/sections/makeup-week"); } catch (e) { S.makeupWeek = null; } }
+}
+function isMakeupVisit(s) { return !!S.makeupWeek && s.day >= S.makeupWeek.start && s.day <= S.makeupWeek.end; }
 
 // ---------------------------------------------------------------- dashboard
 function candidatesPanel() {
@@ -142,8 +146,9 @@ function secRow(s) {
   const open = S.open.has(s.id);
   const pct = Math.round(100 * s.assigned_count / s.capacity);
   const status = s.fill_status === "filled" ? `<span class="badge filled">✓ ${s.assigned_count} / ${s.capacity}</span>` : s.fill_status === "needs" ? `<span class="badge needs">${s.assigned_count} / ${s.capacity} · needs ${s.open_spots}</span>` : `<span class="badge empty">0 / ${s.capacity} · empty</span>`;
-  return `<div class="sec"><div class="head" onclick="toggleSec(${s.id})">
-      <div><div class="nm">${esc(s.name)}</div><div class="sub">${fmtRange(s.start_time, s.end_time)}${s.location ? " · " + esc(s.location) : ""} · Team leader: ${s.team_leader ? `<b>${esc(s.team_leader.name)}</b>` : `<span class="badge needs">not assigned</span>`}</div></div>
+  const makeup = isMakeupVisit(s);
+  return `<div class="sec${makeup ? " makeup" : ""}"><div class="head" onclick="toggleSec(${s.id})">
+      <div><div class="nm">${esc(s.name)}${makeup ? ` <span class="badge makeup">↩ Makeup visit — a week was skipped</span>` : ""}</div><div class="sub">${fmtRange(s.start_time, s.end_time)}${s.location ? " · " + esc(s.location) : ""} · Team leader: ${s.team_leader ? `<b>${esc(s.team_leader.name)}</b>` : `<span class="badge needs">not assigned</span>`}</div></div>
       <div class="bar ${s.fill_status}"><i style="width:${pct}%"></i></div>
       <div>${status}${s.waitlist_count ? ` <span class="badge waitlisted">${s.waitlist_count} waitlisted</span>` : ""}</div>
       <div class="muted">${open ? "▾" : "▸"}</div></div>
