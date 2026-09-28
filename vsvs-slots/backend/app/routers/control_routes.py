@@ -4,7 +4,7 @@ only place student names + emails are listed together."""
 import csv
 import io
 import secrets
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -37,7 +37,7 @@ from ..schemas import (
 from ..services import mailer
 from ..services.candidates import resolve_candidate_group
 from ..services import notify
-from ..services.matching import run_matching
+from ..services.matching import run_matching, series_key
 from ..services.views import section_detail_out
 from ..validation import allowed_domains_text, is_allowed_student_email
 
@@ -232,29 +232,38 @@ def manual_assign(
     db: Session = Depends(get_db),
     control: User = Depends(require_role(Role.control)),
 ):
-    """Place (or waitlist) a student in a section by hand. Assigned rows are
+    """Place (or waitlist) a student in a section's weekly class by hand —
+    every upcoming visit of it, like matching does. Assigned rows are
     locked so automatic matching never moves them."""
     section = db.get(ClassSection, section_id)
     student = db.get(User, body.student_id)
     if not section or not student or student.role != Role.student:
         raise HTTPException(404, "No such section or student")
-    su = next((s for s in section.signups if s.student_id == student.id), None)
-    if su is None:
-        su = Signup(section_id=section.id, student_id=student.id, status=body.status)
-        db.add(su)
-    su.status = body.status
-    su.locked = body.status == SignupStatus.assigned
-    su.assigned_by = control.id
+    key = series_key(section)
+    today = datetime.now().date()
+    visits = [
+        s for s in db.query(ClassSection).filter(ClassSection.day >= today).all()
+        if series_key(s) == key and s.id != section.id
+    ] + [section]
+    visit_ids = {s.id for s in visits}
+    for s in visits:
+        su = next((x for x in s.signups if x.student_id == student.id), None)
+        if su is None:
+            su = Signup(section_id=s.id, student_id=student.id, status=body.status)
+            db.add(su)
+        su.status = body.status
+        su.locked = body.status == SignupStatus.assigned
+        su.assigned_by = control.id
+        if body.status != SignupStatus.assigned and s.team_leader_id == student.id:
+            s.team_leader_id = None
     if body.status == SignupStatus.assigned:
-        # A student holds one seat: demote any other assignment.
+        # A student holds one class: demote any other assignment.
         for other in student.signups:
-            if other.section_id != section.id and other.status == SignupStatus.assigned:
+            if other.section_id not in visit_ids and other.status == SignupStatus.assigned:
                 other.status = SignupStatus.waitlisted
                 other.locked = False
                 if other.section.team_leader_id == student.id:
                     other.section.team_leader_id = None
-    elif section.team_leader_id == student.id:
-        section.team_leader_id = None
     db.commit()
     db.refresh(section)
     return section_detail_out(section)
