@@ -158,12 +158,20 @@ function secBody(s) {
   const assignedIds = new Set(s.assigned.map(a => a.student.id));
   const leaderOpts = s.assigned.map(a => `<option value="${a.student.id}" ${s.team_leader && s.team_leader.id === a.student.id ? "selected" : ""}>${esc(a.student.name)}${a.student.willing_to_be_team_leader ? " ★ willing" : ""}</option>`).join("");
   const addOpts = S.students.filter(st => !assignedIds.has(st.id) && !s.waitlist.some(w => w.student.id === st.id)).map(st => `<option value="${st.id}">${esc(st.name)} — ${esc(st.email)}${st.assigned_section_ids.length ? " (already assigned elsewhere)" : ""}</option>`).join("");
-  const person = (a, kind) => `<div class="person"><span>${esc(a.student.name)}</span><span class="em">${esc(a.student.email)}</span>
+  // Waitlisted here but already holding a seat in another class.
+  const placedIn = (id) => {
+    const st = S.students && S.students.find(x => x.id === id);
+    if (!st || !st.assigned_section_ids.length) return null;
+    const names = [...new Set(st.assigned_section_ids.map(sid => { const x = S.sections.find(y => y.id === sid); return x ? `${x.school} · ${x.name}` : null; }).filter(Boolean))];
+    return names.join("; ") || "another section";
+  };
+  const person = (a, kind) => { const elsewhere = kind === "wait" ? placedIn(a.student.id) : null; return `<div class="person${elsewhere ? " placed" : ""}"><span>${esc(a.student.name)}</span><span class="em">${esc(a.student.email)}</span>
+      ${elsewhere ? `<span class="chip placed" title="${esc(elsewhere)}">✓ assigned: ${esc(elsewhere)}</span>` : ""}
       ${s.team_leader && s.team_leader.id === a.student.id ? `<span class="chip lead">★ Team leader</span>` : a.student.willing_to_be_team_leader ? `<span class="chip willing">willing to lead</span>` : ""}
       ${a.locked ? `<span class="chip lock" title="Placed by control; matching won't move them">manual</span>` : ""}
       <span class="spacer"></span>
       ${kind === "wait" ? `<button class="ghost sm" onclick="manualAssign(${s.id}, ${a.student.id})">Assign seat</button>` : ""}
-      <button class="danger sm" onclick="removeStudent(${s.id}, ${a.student.id})">Remove</button></div>`;
+      <button class="danger sm" onclick="removeStudent(${s.id}, ${a.student.id})">Remove</button></div>`; };
   return `<div class="body">
     <div class="kv" style="margin-bottom:12px"><b>Teacher</b><span>${esc(s.teacher.name)} · ${esc(s.teacher.email)}</span><b>When</b><span>${fmtLongDate(s.day)}, ${fmtRange(s.start_time, s.end_time)}</span>${s.notes ? `<b>Notes</b><span>${esc(s.notes)}</span>` : ""}
       <b>Team leader</b><span class="row"><select style="width:auto" onchange="setLeader(${s.id}, this.value)"><option value="">— none —</option>${leaderOpts}</select>${s.assigned.length ? "" : `<span class="help">Assign a student first</span>`}</span></div>
@@ -171,7 +179,7 @@ function secBody(s) {
       <div><h3>Assigned (${s.assigned_count} of ${s.capacity})</h3>${s.assigned.map(a => person(a, "assigned")).join("") || `<div class="muted small">Nobody yet.</div>`}
         ${s.open_spots ? `<div class="notice warn" style="margin-top:10px;padding:8px 10px">Unfilled spots: ${s.open_spots}</div>` : ""}
         <div class="row" style="margin-top:10px"><select id="add-${s.id}" style="max-width:320px"><option value="">Add a student manually…</option>${addOpts}</select><button class="ghost sm" onclick="manualAssign(${s.id}, document.getElementById('add-${s.id}').value)">Assign</button></div></div>
-      <div><h3>Waitlist (${s.waitlist_count})</h3>${s.waitlist.map(a => person(a, "wait")).join("") || `<div class="muted small">Empty.</div>`}</div>
+      <div><h3>Waitlist (${s.waitlist_count})</h3>${s.waitlist.some(a => placedIn(a.student.id)) ? `<div class="muted small" style="margin-bottom:4px"><span class="chip placed">✓ green</span> = already assigned to another class</div>` : ""}${s.waitlist.map(a => person(a, "wait")).join("") || `<div class="muted small">Empty.</div>`}</div>
     </div></div>`;
 }
 async function refreshSection(updated) {

@@ -228,6 +228,8 @@ tr:hover td { background: #fafbfc; }
 .chip.lead { background: #fdf3d0; color: #7a5b00; }
 .chip.lock { background: var(--primary-soft); color: var(--primary); }
 .chip.willing { background: var(--ok-soft); color: var(--ok); }
+.chip.placed { background: var(--ok); color: #fff; }
+.person.placed { background: var(--ok-soft); border-left: 3px solid var(--ok); padding-left: 8px; }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .filters label.field { font-size: 12px; }
 .filters input, .filters select { padding: 8px 10px; font-size: 14px; }
