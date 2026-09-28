@@ -321,6 +321,30 @@ class TeacherBroadcastIn(BaseModel):
     body: str = Field(min_length=1, max_length=5000)
 
 
+class EmailTemplateIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=5000)
+
+
+class EmailTemplateOut(EmailTemplateIn):
+    key: str
+    is_default: bool
+
+
+class AutoTeamLeadersIn(BaseModel):
+    # Students picked first (at random among them) when assigned to a class.
+    priority_emails: list[str] = []
+    # False leaves classes that already have a leader alone.
+    replace_existing: bool = False
+
+
+class AutoTeamLeaderResult(BaseModel):
+    section_name: str
+    school: str
+    leader: str | None
+    reason: str
+
+
 class TeamLeaderIn(BaseModel):
     student_id: int | None  # None clears the leader
 

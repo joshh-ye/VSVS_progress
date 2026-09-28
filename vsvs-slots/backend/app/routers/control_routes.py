@@ -2,7 +2,9 @@
 only place student names + emails are listed together."""
 
 import csv
+import html as html_lib
 import io
+import random
 import secrets
 from datetime import date, datetime
 
@@ -14,8 +16,12 @@ from sqlalchemy.orm import Session
 from ..auth import hash_password, require_role
 from ..config import FRONTEND_URL
 from ..database import get_db
-from ..models import ClassSection, Role, Signup, SignupStatus, TeacherAuthorization, User
+from ..models import ClassSection, EmailTemplate, Role, Signup, SignupStatus, TeacherAuthorization, User
 from ..schemas import (
+    AutoTeamLeaderResult,
+    AutoTeamLeadersIn,
+    EmailTemplateIn,
+    EmailTemplateOut,
     CandidateGroupOut,
     ControlSummaryOut,
     ManualAssignIn,
@@ -145,7 +151,7 @@ def email_students(body: StudentEmailIn, db: Session = Depends(get_db)):
     results: list[StudentEmailResult] = []
     for u in students_:
         try:
-            _send_signup_reminder_email(u)
+            _send_signup_reminder_email(db, u)
             results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=True, detail="Reminder sent."))
         except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
             results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=False, detail=str(e)))
@@ -173,29 +179,78 @@ def email_assignments(body: StudentEmailIn, db: Session = Depends(get_db)):
     return results
 
 
-def _send_signup_reminder_email(user: User) -> None:
-    url = FRONTEND_URL
-    text = (
-        f"Hi {user.name},\n\n"
-        f"You haven't signed up for any VSVS class visits yet. Spots fill on a first-come basis, so the sooner "
-        f"you sign up the better your chances.\n\n"
-        f"Tip: sign up for every time slot you're free for, not just one — the matching system uses your full "
-        f"list to find you a seat, and only signing up for one section is the most common reason people don't "
-        f"get placed.\n\n"
-        f"  Log in: {url}\n\n"
-        f"Questions? Just reply to this email.\n\n— VSVS"
-    )
-    html = (
-        f"<p>Hi {user.name},</p>"
-        f"<p>You haven't signed up for any VSVS class visits yet. Spots fill on a first-come basis, so the "
-        f"sooner you sign up the better your chances.</p>"
-        f"<p><b>Tip:</b> sign up for every time slot you're free for, not just one — the matching system uses "
-        f"your full list to find you a seat, and only signing up for one section is the most common reason "
-        f"people don't get placed.</p>"
-        f"<p>Log in: <a href='{url}'>{url}</a></p>"
-        f"<p>Questions? Just reply to this email.</p><p>— VSVS</p>"
-    )
-    mailer.send_email(user.email, "VSVS: sign up for a class visit", text, html)
+# ------------------------------------------------------- email templates
+
+DEFAULT_TEMPLATES = {
+    "signup_reminder": (
+        "VSVS: sign up for a class visit",
+        "Hi {name},\n\n"
+        "You haven't signed up for any VSVS class visits yet. Spots fill on a first-come basis, so the sooner "
+        "you sign up the better your chances.\n\n"
+        "Tip: sign up for every time slot you're free for, not just one — the matching system uses your full "
+        "list to find you a seat, and only signing up for one section is the most common reason people don't "
+        "get placed.\n\n"
+        "Log in: {link}\n\n"
+        "Questions? Just reply to this email.\n\n— VSVS",
+    ),
+}
+
+
+def _template(db: Session, key: str) -> tuple[str, str, bool]:
+    """(subject, body, is_default) — the saved version, else the default."""
+    row = db.get(EmailTemplate, key)
+    if row:
+        return row.subject, row.body, False
+    subject, body = DEFAULT_TEMPLATES[key]
+    return subject, body, True
+
+
+def _render(body: str, name: str, link: str) -> tuple[str, str]:
+    """Plain-text and HTML parts of a template body. Placeholders are
+    substituted literally, so stray braces in the text are harmless."""
+    text = body.replace("{name}", name).replace("{link}", link)
+    esc = html_lib.escape(body).replace("{name}", html_lib.escape(name))
+    esc = esc.replace("{link}", f"<a href='{html_lib.escape(link)}'>{html_lib.escape(link)}</a>")
+    html = "".join(f"<p>{p.replace(chr(10), '<br>')}</p>" for p in esc.split("\n\n") if p.strip())
+    return text, html
+
+
+@router.get("/templates/{key}", response_model=EmailTemplateOut)
+def get_template(key: str, db: Session = Depends(get_db)):
+    if key not in DEFAULT_TEMPLATES:
+        raise HTTPException(404, "No such template")
+    subject, body, is_default = _template(db, key)
+    return EmailTemplateOut(key=key, subject=subject, body=body, is_default=is_default)
+
+
+@router.put("/templates/{key}", response_model=EmailTemplateOut)
+def save_template(key: str, body: EmailTemplateIn, db: Session = Depends(get_db)):
+    if key not in DEFAULT_TEMPLATES:
+        raise HTTPException(404, "No such template")
+    row = db.get(EmailTemplate, key) or EmailTemplate(key=key)
+    row.subject, row.body, row.updated_at = body.subject.strip(), body.body, datetime.utcnow()
+    db.add(row)
+    db.commit()
+    return EmailTemplateOut(key=key, subject=row.subject, body=row.body, is_default=False)
+
+
+@router.delete("/templates/{key}", response_model=EmailTemplateOut)
+def reset_template(key: str, db: Session = Depends(get_db)):
+    """Drop the saved version and go back to the built-in default."""
+    if key not in DEFAULT_TEMPLATES:
+        raise HTTPException(404, "No such template")
+    row = db.get(EmailTemplate, key)
+    if row:
+        db.delete(row)
+        db.commit()
+    subject, body, _ = _template(db, key)
+    return EmailTemplateOut(key=key, subject=subject, body=body, is_default=True)
+
+
+def _send_signup_reminder_email(db: Session, user: User) -> None:
+    subject, body, _ = _template(db, "signup_reminder")
+    text, html = _render(body, user.name, FRONTEND_URL)
+    mailer.send_email(user.email, subject, text, html)
 
 
 @router.post("/matching/run", response_model=MatchingReport)
@@ -220,6 +275,54 @@ def set_team_leader(section_id: int, body: TeamLeaderIn, db: Session = Depends(g
     db.commit()
     db.refresh(section)
     return section_detail_out(section)
+
+
+@router.post("/team-leaders/auto", response_model=list[AutoTeamLeaderResult])
+def auto_team_leaders(body: AutoTeamLeadersIn, db: Session = Depends(get_db)):
+    """Pick one team leader per weekly class, at random from the students
+    assigned to it: first among `priority_emails`, then among students
+    willing to lead, then anyone assigned. The leader is set on every
+    upcoming visit of the class."""
+    priority = {e.strip().lower() for e in body.priority_emails if e.strip()}
+    today = datetime.now().date()
+    classes: dict[tuple, list[ClassSection]] = {}
+    for s in db.query(ClassSection).filter(ClassSection.day >= today).all():
+        classes.setdefault(series_key(s), []).append(s)
+    results: list[AutoTeamLeaderResult] = []
+    for visits in sorted(classes.values(), key=lambda v: (v[0].school, v[0].name)):
+        first = visits[0]
+        current = {s.team_leader_id for s in visits}
+        # Assigned on every visit (matching places whole classes).
+        roster = None
+        for s in visits:
+            ids = {su.student_id: su.student for su in s.signups if su.status == SignupStatus.assigned}
+            roster = ids if roster is None else {k: v for k, v in roster.items() if k in ids}
+        roster = roster or {}
+        if not body.replace_existing and len(current) == 1 and None not in current and next(iter(current)) in roster:
+            results.append(AutoTeamLeaderResult(section_name=first.name, school=first.school,
+                                                 leader=roster[next(iter(current))].name, reason="kept existing"))
+            continue
+        if not roster:
+            for s in visits:
+                s.team_leader_id = None
+            results.append(AutoTeamLeaderResult(section_name=first.name, school=first.school, leader=None,
+                                                reason="nobody assigned"))
+            continue
+        students_ = list(roster.values())
+        for reason, pool in (
+            ("priority list", [u for u in students_ if u.email.lower() in priority]),
+            ("willing to lead", [u for u in students_ if u.willing_to_be_team_leader]),
+            ("random", students_),
+        ):
+            if pool:
+                pick = random.choice(pool)
+                break
+        for s in visits:
+            s.team_leader_id = pick.id
+        results.append(AutoTeamLeaderResult(section_name=first.name, school=first.school, leader=pick.name,
+                                            reason=reason))
+    db.commit()
+    return results
 
 
 # ------------------------------------------------------- manual assignment

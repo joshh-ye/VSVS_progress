@@ -214,6 +214,18 @@ class ScheduleSkip(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class EmailTemplate(Base):
+    """A control-editable email. `body` is plain text with {name} and
+    {link} placeholders; blank lines separate paragraphs in the HTML part."""
+
+    __tablename__ = "email_templates"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(String(5000))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class BusyBlock(Base):
     """A window when a student is BUSY, from a calendar import. Used to
     draw the weekly preview and to name concrete conflicts on sections."""
