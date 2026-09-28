@@ -304,12 +304,17 @@ window.setExcluded = async (id, excluded, reason) => {
   } catch (e) { toast(e.message, true); }
 };
 window.excludeEmptyClasses = async () => {
-  const empty = seriesReps(S.sections.filter(s => !s.excluded)).filter(rep => !S.sections.some(x => x.teacher.id === rep.teacher.id && x.name === rep.name && x.assigned_count > 0));
-  if (!empty.length) { toast("No active class is empty."); return; }
-  if (!confirm(`Close ${empty.length} class(es) with nobody assigned, as low volume?\n\n${empty.map(x => `• ${x.school} · ${x.name}`).join("\n")}\n\nTheir waitlists stay. Nothing is emailed.`)) return;
+  let plan;
+  try { plan = await api("/control/sections/exclude-empty?dry_run=true", { method: "POST" }); } catch (e) { toast(e.message, true); return; }
+  const close = plan.filter(r => !r.kept), kept = plan.filter(r => r.kept);
+  if (!close.length) { toast(kept.length ? "The only empty classes are teachers' last ones — nothing to close." : "No active class is empty."); return; }
+  const line = r => `• ${r.school} · ${r.section_name}`;
+  if (!confirm(`Close ${close.length} class(es) with nobody assigned, as low volume?\n\n${close.map(line).join("\n")}`
+    + (kept.length ? `\n\nKept open (empty, but the teacher's last class — close by hand if you mean to):\n${kept.map(r => `${line(r)} (${r.teacher})`).join("\n")}` : "")
+    + `\n\nTheir waitlists stay. Nothing is emailed.`)) return;
   try {
     const res = await api("/control/sections/exclude-empty", { method: "POST" });
-    toast(`Closed ${res.length} class(es).`);
+    toast(`Closed ${res.filter(r => !r.kept).length} class(es).`);
     S.sections = null; await dashboardView();
   } catch (e) { toast(e.message, true); }
 };

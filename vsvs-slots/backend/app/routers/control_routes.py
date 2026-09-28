@@ -365,21 +365,37 @@ def exclude_class(section_id: int, body: ExcludeClassIn, db: Session = Depends(g
 
 
 @router.post("/sections/exclude-empty", response_model=list[ExcludeResult])
-def exclude_empty_classes(db: Session = Depends(get_db)):
+def exclude_empty_classes(dry_run: bool = False, db: Session = Depends(get_db)):
     """Exclude, as closed for low volume, every weekly class with nobody
-    assigned on any upcoming visit."""
+    assigned on any upcoming visit — except that a teacher always keeps at
+    least one active class: if all of theirs are empty, the one with the
+    most sign-up requests stays open (reported with kept=True). dry_run
+    returns the plan without changing anything."""
     today = datetime.now().date()
     classes: dict[tuple, list[ClassSection]] = {}
     for s in db.query(ClassSection).filter(ClassSection.day >= today, ClassSection.excluded.is_(False)).all():
         classes.setdefault(series_key(s), []).append(s)
+    by_teacher: dict[int, list[list[ClassSection]]] = {}
+    for visits in classes.values():
+        by_teacher.setdefault(visits[0].teacher_id, []).append(visits)
+    keep: set[int] = set()
+    for teacher_classes in by_teacher.values():
+        empty = [v for v in teacher_classes if not any(s.assigned_count for s in v)]
+        if len(empty) == len(teacher_classes):
+            best = max(empty, key=lambda v: (max(s.waitlist_count for s in v), -v[0].id))
+            keep.add(best[0].id)
     out: list[ExcludeResult] = []
     for visits in sorted(classes.values(), key=lambda v: (v[0].school, v[0].name)):
         if any(s.assigned_count for s in visits):
             continue
-        for s in visits:
-            s.excluded, s.excluded_reason = True, "low_volume"
-        out.append(ExcludeResult(school=visits[0].school, section_name=visits[0].name, teacher=visits[0].teacher.name))
-    db.commit()
+        kept = visits[0].id in keep
+        if not kept and not dry_run:
+            for s in visits:
+                s.excluded, s.excluded_reason = True, "low_volume"
+        out.append(ExcludeResult(school=visits[0].school, section_name=visits[0].name,
+                                 teacher=visits[0].teacher.name, kept=kept))
+    if not dry_run:
+        db.commit()
     return out
 
 

@@ -356,6 +356,8 @@ class ExcludeResult(BaseModel):
     school: str
     section_name: str
     teacher: str
+    # True when the class is empty but kept open as the teacher's last one.
+    kept: bool = False
 
 
 class TeamLeaderIn(BaseModel):
