@@ -81,11 +81,16 @@ def run_matching(db: Session) -> dict:
 
     Each student is placed in at most one weekly class and holds a seat on
     every upcoming visit of it. Visits that already happened are left as
-    they are."""
+    they are. Excluded classes are skipped: their sign-ups stay, as
+    waitlist entries, and their students are placed elsewhere if possible."""
     today = datetime.now().date()
-    sections = db.query(ClassSection).filter(ClassSection.day >= today).all()
+    upcoming = db.query(ClassSection).filter(ClassSection.day >= today).all()
+    sections = [s for s in upcoming if not s.excluded]
     section_ids = {s.id for s in sections}
-    signups = [su for su in db.query(Signup).all() if su.section_id in section_ids]
+    excluded_ids = {s.id for s in upcoming if s.excluded}
+    all_signups = db.query(Signup).all()
+    signups = [su for su in all_signups if su.section_id in section_ids]
+    parked = [su for su in all_signups if su.section_id in excluded_ids]
 
     visits: dict[tuple, list[ClassSection]] = {}
     for s in sections:
@@ -97,7 +102,7 @@ def run_matching(db: Session) -> dict:
     capacity = {k: min(s.capacity for s in v) for k, v in visits.items()}
     load: dict[tuple, int] = {k: 0 for k in visits}
 
-    student_ids = {su.student_id for su in signups}
+    student_ids = {su.student_id for su in signups} | {su.student_id for su in parked}
     students = db.query(User).filter(User.id.in_(student_ids)).all() if student_ids else []
     avail = {
         v.id: db.query(Availability).filter(Availability.volunteer_id == v.id).all()
@@ -156,9 +161,12 @@ def run_matching(db: Session) -> dict:
 
     moved, promoted, still_waitlisted = [], [], []
 
-    by_student: dict[int, list[Signup]] = {}
+    by_student: dict[int, list[Signup]] = {v.id: [] for v in students}
     for su in signups:
         by_student.setdefault(su.student_id, []).append(su)
+    for su in parked:
+        su.status = SignupStatus.waitlisted
+        su.locked = False
 
     for vid, sus in by_student.items():
         target = assignment.get(vid)
@@ -183,6 +191,9 @@ def run_matching(db: Session) -> dict:
             moved.append(f"{names[vid]}: {label(prev)} → {label(target)}")
 
     # A team leader who is no longer assigned to their section loses the role.
+    for s in upcoming:
+        if s.excluded:
+            s.team_leader_id = None
     for s in sections:
         if s.team_leader_id is not None and assignment.get(s.team_leader_id) != key_of[s.id]:
             s.team_leader_id = None

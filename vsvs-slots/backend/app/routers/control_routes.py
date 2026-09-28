@@ -20,6 +20,8 @@ from ..models import ClassSection, EmailTemplate, Role, Signup, SignupStatus, Te
 from ..schemas import (
     AutoTeamLeaderResult,
     AutoTeamLeadersIn,
+    ExcludeClassIn,
+    ExcludeResult,
     EmailTemplateIn,
     EmailTemplateOut,
     CandidateGroupOut,
@@ -193,6 +195,16 @@ DEFAULT_TEMPLATES = {
         "Log in: {link}\n\n"
         "Questions? Just reply to this email.\n\n— VSVS",
     ),
+    "classes_closed": (
+        "VSVS: update on your class visits",
+        "Hi {name},\n\n"
+        "Thank you for signing up for VSVS this semester. Unfortunately, we didn't get enough volunteer sign-ups "
+        "to staff every class, so we've had to close the following class(es) for this semester:\n\n"
+        "{classes}\n\n"
+        "We're sorry for the inconvenience. Any of your other classes that aren't listed above are still on, "
+        "and you can check them at {link}.\n\n"
+        "Questions? Just reply to this email.\n\n— VSVS",
+    ),
 }
 
 
@@ -205,11 +217,12 @@ def _template(db: Session, key: str) -> tuple[str, str, bool]:
     return subject, body, True
 
 
-def _render(body: str, name: str, link: str) -> tuple[str, str]:
+def _render(body: str, name: str, link: str, classes: str = "") -> tuple[str, str]:
     """Plain-text and HTML parts of a template body. Placeholders are
     substituted literally, so stray braces in the text are harmless."""
-    text = body.replace("{name}", name).replace("{link}", link)
+    text = body.replace("{name}", name).replace("{link}", link).replace("{classes}", classes)
     esc = html_lib.escape(body).replace("{name}", html_lib.escape(name))
+    esc = esc.replace("{classes}", html_lib.escape(classes))
     esc = esc.replace("{link}", f"<a href='{html_lib.escape(link)}'>{html_lib.escape(link)}</a>")
     html = "".join(f"<p>{p.replace(chr(10), '<br>')}</p>" for p in esc.split("\n\n") if p.strip())
     return text, html
@@ -286,7 +299,7 @@ def auto_team_leaders(body: AutoTeamLeadersIn, db: Session = Depends(get_db)):
     priority = {e.strip().lower() for e in body.priority_emails if e.strip()}
     today = datetime.now().date()
     classes: dict[tuple, list[ClassSection]] = {}
-    for s in db.query(ClassSection).filter(ClassSection.day >= today).all():
+    for s in db.query(ClassSection).filter(ClassSection.day >= today, ClassSection.excluded.is_(False)).all():
         classes.setdefault(series_key(s), []).append(s)
     results: list[AutoTeamLeaderResult] = []
     for visits in sorted(classes.values(), key=lambda v: (v[0].school, v[0].name)):
@@ -322,6 +335,101 @@ def auto_team_leaders(body: AutoTeamLeadersIn, db: Session = Depends(get_db)):
         results.append(AutoTeamLeaderResult(section_name=first.name, school=first.school, leader=pick.name,
                                             reason=reason))
     db.commit()
+    return results
+
+
+# ---------------------------------------------------- excluded classes
+
+
+def _class_visits(db: Session, section: ClassSection) -> list[ClassSection]:
+    """Every upcoming visit of the weekly class `section` belongs to."""
+    key = series_key(section)
+    today = datetime.now().date()
+    visits = [s for s in db.query(ClassSection).filter(ClassSection.day >= today).all() if series_key(s) == key]
+    return visits if section in visits else visits + [section]
+
+
+@router.post("/sections/{section_id}/exclude", response_model=list[SectionDetailOut])
+def exclude_class(section_id: int, body: ExcludeClassIn, db: Session = Depends(get_db)):
+    """Exclude (or restore) a whole weekly class. Nothing is reassigned
+    until control runs matching."""
+    section = db.get(ClassSection, section_id)
+    if not section:
+        raise HTTPException(404, "No such section")
+    visits = _class_visits(db, section)
+    for s in visits:
+        s.excluded = body.excluded
+        s.excluded_reason = body.reason if body.excluded else None
+    db.commit()
+    return [section_detail_out(s) for s in visits]
+
+
+@router.post("/sections/exclude-empty", response_model=list[ExcludeResult])
+def exclude_empty_classes(db: Session = Depends(get_db)):
+    """Exclude, as closed for low volume, every weekly class with nobody
+    assigned on any upcoming visit."""
+    today = datetime.now().date()
+    classes: dict[tuple, list[ClassSection]] = {}
+    for s in db.query(ClassSection).filter(ClassSection.day >= today, ClassSection.excluded.is_(False)).all():
+        classes.setdefault(series_key(s), []).append(s)
+    out: list[ExcludeResult] = []
+    for visits in sorted(classes.values(), key=lambda v: (v[0].school, v[0].name)):
+        if any(s.assigned_count for s in visits):
+            continue
+        for s in visits:
+            s.excluded, s.excluded_reason = True, "low_volume"
+        out.append(ExcludeResult(school=visits[0].school, section_name=visits[0].name, teacher=visits[0].teacher.name))
+    db.commit()
+    return out
+
+
+def _closed_by_teacher(db: Session) -> dict[int, tuple[User, list[str]]]:
+    """Teachers with classes closed for low volume → one line per class."""
+    today = datetime.now().date()
+    rows = (
+        db.query(ClassSection)
+        .filter(ClassSection.day >= today, ClassSection.excluded.is_(True), ClassSection.excluded_reason == "low_volume")
+        .order_by(ClassSection.day)
+        .all()
+    )
+    classes: dict[tuple, list[ClassSection]] = {}
+    for s in rows:
+        classes.setdefault(series_key(s), []).append(s)
+    out: dict[int, tuple[User, list[str]]] = {}
+    for visits in classes.values():
+        a, b = visits[0], visits[-1]
+        hours = f"{a.start_time:%-I:%M}–{a.end_time:%-I:%M %p}"
+        if a.day == b.day:
+            when = f"{a.day:%A, %b %-d}, {hours}"
+        else:
+            when = f"{a.day:%A}s {hours}, {a.day:%b %-d} – {b.day:%b %-d}"
+        out.setdefault(a.teacher_id, (a.teacher, []))[1].append(f"- {a.name} ({when})")
+    return out
+
+
+@router.get("/teachers/closed-classes", response_model=list[TeacherEmailResult])
+def closed_classes_preview(db: Session = Depends(get_db)):
+    """Who the closed-classes email would go to, without sending."""
+    return [
+        TeacherEmailResult(id=t.id, name=t.name, email=t.email, sent=False, detail="\n".join(sorted(lines)))
+        for t, lines in sorted(_closed_by_teacher(db).values(), key=lambda x: x[0].name)
+    ]
+
+
+@router.post("/teachers/email/closed-classes", response_model=list[TeacherEmailResult])
+def email_closed_classes(db: Session = Depends(get_db)):
+    """Tell each teacher which of their classes were closed for low
+    volume, using the editable "classes_closed" template."""
+    subject, body, _ = _template(db, "classes_closed")
+    results: list[TeacherEmailResult] = []
+    for t, lines in sorted(_closed_by_teacher(db).values(), key=lambda x: x[0].name):
+        classes = "\n".join(sorted(lines))
+        try:
+            text, html = _render(body, t.name, f"{FRONTEND_URL}/teacher.html", classes)
+            mailer.send_email(t.email, subject, text, html)
+            results.append(TeacherEmailResult(id=t.id, name=t.name, email=t.email, sent=True, detail=classes))
+        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
+            results.append(TeacherEmailResult(id=t.id, name=t.name, email=t.email, sent=False, detail=str(e)))
     return results
 
 

@@ -136,6 +136,13 @@ class ClassSection(Base):
     candidate_group: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
     candidate_rank: Mapped[int | None] = mapped_column(Integer, default=None)
 
+    # Excluded by control: the section (and its sign-ups) stays visible, but
+    # matching ignores it and places its students elsewhere. Set per weekly
+    # class. excluded_reason is "low_volume" (closed for too few sign-ups;
+    # the teacher can be emailed) or "manual".
+    excluded: Mapped[bool] = mapped_column(Boolean, default=False)
+    excluded_reason: Mapped[str | None] = mapped_column(String(40), default=None)
+
     teacher: Mapped[User] = relationship(back_populates="sections", foreign_keys=[teacher_id])
     team_leader: Mapped[User | None] = relationship(foreign_keys=[team_leader_id])
     signups: Mapped[list["Signup"]] = relationship(

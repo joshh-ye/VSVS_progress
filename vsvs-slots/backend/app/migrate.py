@@ -77,6 +77,8 @@ def upgrade(engine: Engine) -> list[str]:
                 "is_candidate": "BOOLEAN NOT NULL DEFAULT FALSE",
                 "candidate_group": "VARCHAR(64)",
                 "candidate_rank": "INTEGER",
+                "excluded": "BOOLEAN NOT NULL DEFAULT FALSE",
+                "excluded_reason": "VARCHAR(40)",
             }
             for name, ddl in adds.items():
                 if name not in cols:

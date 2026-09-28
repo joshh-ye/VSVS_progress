@@ -94,14 +94,14 @@ async function dashboardView() {
       <div class="stat"><div class="v">${m.calendars_imported}<span class="muted" style="font-size:14px">/${m.students}</span></div><div class="l">Calendars imported</div></div>
     </div>
     ${candidatesPanel()}
-    <div class="card"><div class="row between"><h2>Class sections</h2><div class="row"><label class="row" style="gap:6px"><input type="checkbox" id="oneweek" ${S.oneWeek ? "checked" : ""} onchange="setOneWeek(this.checked)"> <span class="small">Show one week only</span></label><button class="ghost sm" onclick="expandAll(true)">Expand all</button><button class="ghost sm" onclick="expandAll(false)">Collapse</button><button class="ghost sm" onclick="pickTeamLeaders()">Pick team leaders</button><button class="sm" onclick="runMatching()">Run matching</button></div></div>
+    <div class="card"><div class="row between"><h2>Class sections</h2><div class="row"><label class="row" style="gap:6px"><input type="checkbox" id="oneweek" ${S.oneWeek ? "checked" : ""} onchange="setOneWeek(this.checked)"> <span class="small">Show one week only</span></label><button class="ghost sm" onclick="expandAll(true)">Expand all</button><button class="ghost sm" onclick="expandAll(false)">Collapse</button><button class="ghost sm" onclick="excludeEmptyClasses()">Exclude empty classes</button><button class="ghost sm" onclick="emailClosedClasses()">Email teachers about closed classes</button><button class="ghost sm" onclick="pickTeamLeaders()">Pick team leaders</button><button class="sm" onclick="runMatching()">Run matching</button></div></div>
       <p class="muted small">${S.oneWeek ? "Each class repeats weekly with the same roster — showing one representative week. Unassigned/waitlist actions still apply to every week." : "Showing every week individually."}</p>
       <div class="filters">
         <label class="field">School<select id="f_school" onchange="setFilter('school',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.school)).map(x => `<option ${S.filters.school === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
         <label class="field">Date<select id="f_date" onchange="setFilter('date',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.day)).map(x => `<option value="${x}" ${S.filters.date === x ? "selected" : ""}>${fmtDate(x)}</option>`).join("")}</select></label>
         <label class="field">Teacher<select onchange="setFilter('teacher',this.value)"><option value="">All</option>${uniq(S.sections.map(s => s.teacher.name)).map(x => `<option ${S.filters.teacher === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
         <label class="field">Section<input placeholder="Search name…" value="${esc(S.filters.section)}" oninput="setFilter('section',this.value)"></label>
-        <label class="field">Status<select onchange="setFilter('status',this.value)">${[["", "All"], ["needs", "Needs volunteers"], ["filled", "Filled"], ["empty", "No volunteers"], ["noleader", "No team leader"], ["waitlist", "Has waitlist"]].map(([v, l]) => `<option value="${v}" ${S.filters.status === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="field">Status<select onchange="setFilter('status',this.value)">${[["", "All"], ["needs", "Needs volunteers"], ["filled", "Filled"], ["empty", "No volunteers"], ["noleader", "No team leader"], ["waitlist", "Has waitlist"], ["active", "Active (not excluded)"], ["excluded", "Excluded"]].map(([v, l]) => `<option value="${v}" ${S.filters.status === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       </div>
       <div id="sections"></div></div>`;
   drawSections();
@@ -127,7 +127,7 @@ function filtered() {
   const base = S.oneWeek && !f.date ? seriesReps(S.sections) : S.sections;
   return base.filter(s => (!f.school || s.school === f.school) && (!f.date || s.day === f.date) && (!f.teacher || s.teacher.name === f.teacher)
     && (!f.section || s.name.toLowerCase().includes(f.section.toLowerCase()))
-    && (!f.status || (f.status === "noleader" ? !s.team_leader : f.status === "waitlist" ? s.waitlist_count > 0 : s.fill_status === f.status)));
+    && (!f.status || (f.status === "noleader" ? !s.team_leader : f.status === "waitlist" ? s.waitlist_count > 0 : f.status === "excluded" ? s.excluded : f.status === "active" ? !s.excluded : s.fill_status === f.status && !s.excluded)));
 }
 function drawSections() {
   const el = document.getElementById("sections"); if (!el) return;
@@ -138,7 +138,7 @@ function drawSections() {
   for (const s of list) (groups[`${s.school}|${s.day}`] ||= []).push(s);
   el.innerHTML = Object.entries(groups).map(([k, secs]) => {
     const [school, day] = k.split("|");
-    const need = secs.reduce((n, s) => n + s.open_spots, 0);
+    const need = secs.reduce((n, s) => n + (s.excluded ? 0 : s.open_spots), 0);
     return `<div class="group"><h2>${esc(school)} — ${fmtDate(day)} <span class="muted">${esc(secs[0].teacher.name)} · ${secs.length} section${secs.length === 1 ? "" : "s"} · ${need ? `needs ${need}` : "all filled ✓"}</span></h2>${secs.map(secRow).join("")}</div>`;
   }).join("");
 }
@@ -147,8 +147,9 @@ function secRow(s) {
   const pct = Math.round(100 * s.assigned_count / s.capacity);
   const status = s.fill_status === "filled" ? `<span class="badge filled">✓ ${s.assigned_count} / ${s.capacity}</span>` : s.fill_status === "needs" ? `<span class="badge needs">${s.assigned_count} / ${s.capacity} · needs ${s.open_spots}</span>` : `<span class="badge empty">0 / ${s.capacity} · empty</span>`;
   const makeup = isMakeupVisit(s);
-  return `<div class="sec${makeup ? " makeup" : ""}"><div class="head" onclick="toggleSec(${s.id})">
-      <div><div class="nm">${esc(s.name)}${makeup ? ` <span class="badge makeup">↩ Makeup visit — a week was skipped</span>` : ""}</div><div class="sub">${fmtRange(s.start_time, s.end_time)}${s.location ? " · " + esc(s.location) : ""} · Team leader: ${s.team_leader ? `<b>${esc(s.team_leader.name)}</b>` : `<span class="badge needs">not assigned</span>`}</div></div>
+  const excl = s.excluded ? `<span class="badge excluded" title="Matching ignores this class and places its students elsewhere">${s.excluded_reason === "low_volume" ? "Closed · low volume" : "Excluded"}</span>` : "";
+  return `<div class="sec${makeup ? " makeup" : ""}${s.excluded ? " excluded" : ""}"><div class="head" onclick="toggleSec(${s.id})">
+      <div><div class="nm">${esc(s.name)} ${excl}${makeup ? ` <span class="badge makeup">↩ Makeup visit — a week was skipped</span>` : ""}</div><div class="sub">${fmtRange(s.start_time, s.end_time)}${s.location ? " · " + esc(s.location) : ""} · Team leader: ${s.team_leader ? `<b>${esc(s.team_leader.name)}</b>` : `<span class="badge needs">not assigned</span>`}</div></div>
       <div class="bar ${s.fill_status}"><i style="width:${pct}%"></i></div>
       <div>${status}${s.waitlist_count ? ` <span class="badge waitlisted">${s.waitlist_count} waitlisted</span>` : ""}</div>
       <div class="muted">${open ? "▾" : "▸"}</div></div>
@@ -173,6 +174,9 @@ function secBody(s) {
       ${kind === "wait" ? `<button class="ghost sm" onclick="manualAssign(${s.id}, ${a.student.id})">Assign seat</button>` : ""}
       <button class="danger sm" onclick="removeStudent(${s.id}, ${a.student.id})">Remove</button></div>`; };
   return `<div class="body">
+    <div class="row" style="margin-bottom:10px">${s.excluded
+      ? `<span class="notice warn" style="margin:0;padding:6px 10px">${s.excluded_reason === "low_volume" ? "Closed for low volume" : "Excluded"} — matching skips this class; its students keep their place on the waitlist here.</span><button class="ghost sm" onclick="setExcluded(${s.id}, false)">Restore class</button>`
+      : `<button class="ghost sm" onclick="setExcluded(${s.id}, true)">Exclude this class from matching</button><button class="ghost sm" onclick="setExcluded(${s.id}, true, 'low_volume')">Close for low volume</button>`}</div>
     <div class="kv" style="margin-bottom:12px"><b>Teacher</b><span>${esc(s.teacher.name)} · ${esc(s.teacher.email)}</span><b>When</b><span>${fmtLongDate(s.day)}, ${fmtRange(s.start_time, s.end_time)}</span>${s.notes ? `<b>Notes</b><span>${esc(s.notes)}</span>` : ""}
       <b>Team leader</b><span class="row"><select style="width:auto" onchange="setLeader(${s.id}, this.value)"><option value="">— none —</option>${leaderOpts}</select>${s.assigned.length ? "" : `<span class="help">Assign a student first</span>`}</span></div>
     <div class="cols">
@@ -256,14 +260,15 @@ window.emailNoSignupStudents = async () => {
   } catch (e) { toast(e.message, true); }
 };
 
-window.editReminderTemplate = async () => {
+window.editReminderTemplate = () => editTemplate("signup_reminder", "Reminder email for students who haven't signed up", "<code>{name}</code> becomes the student's name and <code>{link}</code> the sign-up site link.");
+window.editTemplate = async (key, title, help) => {
   let t;
-  try { t = await api("/control/templates/signup_reminder"); } catch (e) { toast(e.message, true); return; }
+  try { t = await api(`/control/templates/${key}`); } catch (e) { toast(e.message, true); return; }
   const overlay = document.createElement("div");
   overlay.className = "modaloverlay";
   overlay.innerHTML = `<div class="modalbox" style="max-width:640px;width:100%">
-    <h3>Reminder email for students who haven't signed up</h3>
-    <p class="muted small">Plain text. <code>{name}</code> becomes the student's name and <code>{link}</code> the sign-up site link. Leave a blank line between paragraphs.${t.is_default ? " (Currently the built-in default.)" : ""}</p>
+    <h3>${title}</h3>
+    <p class="muted small">Plain text. ${help} Leave a blank line between paragraphs.${t.is_default ? " (Currently the built-in default.)" : ""}</p>
     <label for="tplSubject">Subject</label><input id="tplSubject" value="${esc(t.subject)}">
     <label for="tplBody">Message</label><textarea id="tplBody" rows="14" style="width:100%">${esc(t.body)}</textarea>
     <div class="row"><button class="ghost sm" id="tplReset">Reset to default</button><span class="spacer"></span><button class="ghost sm" id="tplCancel">Cancel</button><button class="sm" id="tplSave">Save</button></div>
@@ -273,14 +278,66 @@ window.editReminderTemplate = async () => {
   overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
   overlay.querySelector("#tplCancel").onclick = close;
   overlay.querySelector("#tplReset").onclick = async () => {
-    if (!confirm("Discard your edits and go back to the default reminder?")) return;
-    try { const d = await api("/control/templates/signup_reminder", { method: "DELETE" }); overlay.querySelector("#tplSubject").value = d.subject; overlay.querySelector("#tplBody").value = d.body; toast("Reminder reset to default."); } catch (e) { toast(e.message, true); }
+    if (!confirm("Discard your edits and go back to the default email?")) return;
+    try { const d = await api(`/control/templates/${key}`, { method: "DELETE" }); overlay.querySelector("#tplSubject").value = d.subject; overlay.querySelector("#tplBody").value = d.body; toast("Reset to default."); } catch (e) { toast(e.message, true); }
   };
   overlay.querySelector("#tplSave").onclick = async () => {
     const subject = overlay.querySelector("#tplSubject").value.trim();
     const body = overlay.querySelector("#tplBody").value;
     if (!subject || !body.trim()) return;
-    try { await api("/control/templates/signup_reminder", { method: "PUT", body: { subject, body } }); close(); toast("Reminder email saved."); } catch (e) { toast(e.message, true); }
+    try { await api(`/control/templates/${key}`, { method: "PUT", body: { subject, body } }); close(); toast("Email template saved."); } catch (e) { toast(e.message, true); }
+  };
+};
+
+window.setExcluded = async (id, excluded, reason) => {
+  const s = S.sections.find(x => x.id === id);
+  const msg = excluded
+    ? `${reason === "low_volume" ? "Close" : "Exclude"} "${s.name}" (every week)? Its sign-ups stay, but matching will skip it and place its students elsewhere the next time you run matching.`
+    : `Restore "${s.name}" (every week)? Matching will consider it again the next time you run it.`;
+  if (!confirm(msg)) return;
+  try {
+    const updated = await api(`/control/sections/${id}/exclude`, { method: "POST", body: { excluded, reason: reason || "manual" } });
+    const byId = new Map(updated.map(u => [u.id, u]));
+    S.sections = S.sections.map(x => byId.get(x.id) || x);
+    drawSections();
+    toast(excluded ? "Excluded. Run matching to move its students." : "Restored. Run matching to use it again.");
+  } catch (e) { toast(e.message, true); }
+};
+window.excludeEmptyClasses = async () => {
+  const empty = seriesReps(S.sections.filter(s => !s.excluded)).filter(rep => !S.sections.some(x => x.teacher.id === rep.teacher.id && x.name === rep.name && x.assigned_count > 0));
+  if (!empty.length) { toast("No active class is empty."); return; }
+  if (!confirm(`Close ${empty.length} class(es) with nobody assigned, as low volume?\n\n${empty.map(x => `• ${x.school} · ${x.name}`).join("\n")}\n\nTheir waitlists stay. Nothing is emailed.`)) return;
+  try {
+    const res = await api("/control/sections/exclude-empty", { method: "POST" });
+    toast(`Closed ${res.length} class(es).`);
+    S.sections = null; await dashboardView();
+  } catch (e) { toast(e.message, true); }
+};
+window.emailClosedClasses = async () => {
+  let preview;
+  try { preview = await api("/control/teachers/closed-classes"); } catch (e) { toast(e.message, true); return; }
+  const overlay = document.createElement("div");
+  overlay.className = "modaloverlay";
+  overlay.innerHTML = `<div class="modalbox" style="max-width:620px;width:100%">
+    <h3>Email teachers about closed classes</h3>
+    <p class="muted small">Goes to each teacher with a class marked <b>Closed · low volume</b>, listing just their closed classes. Classes excluded for other reasons aren't mentioned.</p>
+    ${preview.length ? `<div class="notice" style="max-height:260px;overflow:auto">${preview.map(r => `<div style="margin-bottom:6px"><b>${esc(r.name)}</b> <span class="muted">${esc(r.email)}</span><div class="small" style="white-space:pre-line">${esc(r.detail)}</div></div>`).join("")}</div>` : `<div class="notice warn">No classes are closed for low volume.</div>`}
+    <div class="row"><button class="ghost sm" id="ccTpl">Edit email</button><span class="spacer"></span><button class="ghost sm" id="ccCancel">Cancel</button><button class="sm" id="ccSend" ${preview.length ? "" : "disabled"}>Send to ${preview.length} teacher(s)</button></div>
+    <div id="ccResult"></div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  overlay.querySelector("#ccCancel").onclick = close;
+  overlay.querySelector("#ccTpl").onclick = () => editTemplate("classes_closed", "Email to teachers about closed classes", "<code>{name}</code> becomes the teacher's name, <code>{classes}</code> the list of their closed classes, and <code>{link}</code> the teacher site link.");
+  overlay.querySelector("#ccSend").onclick = async () => {
+    if (!confirm(`Send the closed-classes email to ${preview.length} teacher(s)?`)) return;
+    overlay.querySelector("#ccSend").disabled = true;
+    try {
+      const res = await api("/control/teachers/email/closed-classes", { method: "POST" });
+      overlay.querySelector("#ccResult").innerHTML = `<div class="notice ${res.every(r => r.sent) ? "ok" : "warn"}">${res.map(r => `<div>${r.sent ? "✓" : "✗"} <b>${esc(r.name)}</b> (${esc(r.email)})${r.sent ? "" : " — " + esc(r.detail)}</div>`).join("")}</div>`;
+      overlay.querySelector("#ccCancel").textContent = "Close";
+    } catch (e) { toast(e.message, true); overlay.querySelector("#ccSend").disabled = false; }
   };
 };
 

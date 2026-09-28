@@ -135,6 +135,8 @@ class SectionDetailOut(BaseModel):
     assigned: list[SignupDetailOut] = []
     waitlist: list[SignupDetailOut] = []
     fill_status: Literal["filled", "needs", "empty"]
+    excluded: bool = False
+    excluded_reason: str | None = None
 
 
 class CandidateGroupOut(BaseModel):
@@ -343,6 +345,17 @@ class AutoTeamLeaderResult(BaseModel):
     school: str
     leader: str | None
     reason: str
+
+
+class ExcludeClassIn(BaseModel):
+    excluded: bool
+    reason: Literal["manual", "low_volume"] = "manual"
+
+
+class ExcludeResult(BaseModel):
+    school: str
+    section_name: str
+    teacher: str
 
 
 class TeamLeaderIn(BaseModel):

@@ -114,6 +114,8 @@ def section_detail_out(section: ClassSection) -> SectionDetailOut:
         assigned=[_signup_detail(s) for s in assigned],
         waitlist=[_signup_detail(s) for s in waitlist],
         fill_status=fill,
+        excluded=section.excluded,
+        excluded_reason=section.excluded_reason,
     )
 
 
