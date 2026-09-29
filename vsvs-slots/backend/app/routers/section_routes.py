@@ -52,6 +52,37 @@ def my_sections(user: User = Depends(require_role(Role.teacher)), db: Session = 
     return [section_detail_out(s) for s in _ordered(db).filter(ClassSection.teacher_id == user.id).all()]
 
 
+def _same_day_clash(db: Session, teacher_id: int, name: str, day, exclude_id: int | None = None) -> bool:
+    """Would this make a class meet twice on one day? A weekly class is its
+    teacher + name (see _series), so that name may appear once per day."""
+    q = db.query(ClassSection).filter(
+        ClassSection.teacher_id == teacher_id, ClassSection.name == name, ClassSection.day == day,
+        ClassSection.is_candidate.is_(False),
+    )
+    if exclude_id is not None:
+        q = q.filter(ClassSection.id != exclude_id)
+    return db.query(q.exists()).scalar()
+
+
+def _matching_class(db: Session, teacher_id: int, body: SectionIn) -> ClassSection | None:
+    """An upcoming visit of one of this teacher's weekly classes held on the
+    same weekday at the same time — a new section there is another week of
+    that class, not a new class."""
+    today = datetime.now().date()
+    for s in (
+        db.query(ClassSection)
+        .filter(
+            ClassSection.teacher_id == teacher_id, ClassSection.start_time == body.start_time,
+            ClassSection.end_time == body.end_time, ClassSection.is_candidate.is_(False),
+            ClassSection.day >= today,
+        )
+        .order_by(ClassSection.day)
+    ):
+        if s.day.weekday() == body.day.weekday():
+            return s
+    return None
+
+
 @router.post("", response_model=SectionDetailOut)
 def create_section(
     body: SectionIn,
@@ -60,7 +91,24 @@ def create_section(
 ):
     if body.end_time <= body.start_time:
         raise HTTPException(422, "End time must be after start time.")
-    section = ClassSection(teacher_id=user.id, **body.model_dump())
+    fields = body.model_dump()
+    same = _matching_class(db, user.id, body)
+    if same is not None:
+        # Join the existing class: same name (so it's grouped with it), its
+        # excluded state, and its current roster, so its students are
+        # booked on this week too.
+        fields.update(name=same.name, school=same.school, location=same.location or fields["location"])
+    if _same_day_clash(db, user.id, fields["name"], body.day):
+        raise HTTPException(409, f"“{fields['name']}” already meets on {body.day:%b %-d}. Edit that visit instead of adding another.")
+    section = ClassSection(teacher_id=user.id, **fields)
+    if same is not None:
+        section.excluded, section.excluded_reason = same.excluded, same.excluded_reason
+        section.team_leader_id = same.team_leader_id
+        db.add(section)
+        db.flush()
+        for su in same.signups:
+            db.add(Signup(section_id=section.id, student_id=su.student_id, status=su.status,
+                          locked=su.locked, assigned_by=su.assigned_by))
     db.add(section)
     db.commit()
     db.refresh(section)
@@ -81,6 +129,8 @@ def update_section(
         raise HTTPException(404, "No such section")
     if user.role == Role.teacher and section.teacher_id != user.id:
         raise HTTPException(403, "You can only edit your own sections.")
+    if _same_day_clash(db, section.teacher_id, body.name, body.day, exclude_id=section.id):
+        raise HTTPException(409, f"“{body.name}” already meets on {body.day:%b %-d}. Pick a different date.")
     for field, value in body.model_dump().items():
         setattr(section, field, value)
     db.commit()

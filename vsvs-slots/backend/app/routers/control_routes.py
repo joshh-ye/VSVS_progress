@@ -2,7 +2,6 @@
 only place student names + emails are listed together."""
 
 import csv
-import html as html_lib
 import io
 import random
 import secrets
@@ -14,12 +13,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import hash_password, require_role
-from ..config import FRONTEND_URL
 from ..database import get_db
 from ..models import ClassSection, EmailTemplate, Role, Signup, SignupStatus, TeacherAuthorization, User
 from ..schemas import (
     AutoTeamLeaderResult,
     AutoTeamLeadersIn,
+    CampaignDraftIn,
+    CampaignPreviewOut,
+    CampaignRecipientOut,
+    CampaignSendIn,
     ExcludeClassIn,
     ExcludeResult,
     EmailTemplateIn,
@@ -32,19 +34,14 @@ from ..schemas import (
     PersonOut,
     SectionDetailOut,
     StudentEditIn,
-    StudentEmailIn,
-    StudentEmailResult,
     StudentRowOut,
     TeacherAuthIn,
     TeacherAuthOut,
-    TeacherBroadcastIn,
-    TeacherEmailIn,
     TeacherEmailResult,
     TeamLeaderIn,
 )
-from ..services import mailer
+from ..services import campaigns, mailer
 from ..services.candidates import resolve_candidate_group
-from ..services import notify
 from ..services.matching import run_matching, series_key
 from ..services.views import section_detail_out
 from ..validation import allowed_domains_text, is_allowed_student_email
@@ -137,110 +134,24 @@ def edit_student(student_id: int, body: StudentEditIn, db: Session = Depends(get
     return _student_row(student, _leads_map(db))
 
 
-@router.post("/students/email", response_model=list[StudentEmailResult])
-def email_students(body: StudentEmailIn, db: Session = Depends(get_db)):
-    """Reminder email nudging students who haven't signed up for anything
-    yet (no assigned seat and no waitlist entry) to go pick sections. Same
-    per-recipient try/except pipeline as /control/teachers/email, so one bad
-    address doesn't stop the batch."""
-    q = db.query(User).filter(User.role == Role.student)
-    if body.student_ids is not None:
-        q = q.filter(User.id.in_(body.student_ids))
-    students_ = q.order_by(User.name).all()
-    if body.student_ids is None:
-        signed_up_ids = {su.student_id for su in db.query(Signup)}
-        students_ = [u for u in students_ if u.id not in signed_up_ids]
-    results: list[StudentEmailResult] = []
-    for u in students_:
-        try:
-            _send_signup_reminder_email(db, u)
-            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=True, detail="Reminder sent."))
-        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
-            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=False, detail=str(e)))
-    return results
+# ------------------------------------------------------------ mass emails
 
 
-@router.post("/students/email/assignments", response_model=list[StudentEmailResult])
-def email_assignments(body: StudentEmailIn, db: Session = Depends(get_db)):
-    """On-demand only — control sends this when it decides assignments are
-    ready to announce. Nothing in matching/signup sends this automatically."""
-    q = db.query(User).filter(User.role == Role.student)
-    if body.student_ids is not None:
-        q = q.filter(User.id.in_(body.student_ids))
-    students_ = q.order_by(User.name).all()
-    seats = notify.seat_map(db, [u.id for u in students_])
-    assigned = [u for u in students_ if u.id in seats]
-    results: list[StudentEmailResult] = []
-    for u in assigned:
-        try:
-            to, subject, text, html = notify.current_assignment(u, seats[u.id])
-            mailer.send_email(to, subject, text, html)
-            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=True, detail="Sent."))
-        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
-            results.append(StudentEmailResult(id=u.id, name=u.name, email=u.email, sent=False, detail=str(e)))
-    return results
-
-
-# ------------------------------------------------------- email templates
-
-DEFAULT_TEMPLATES = {
-    "signup_reminder": (
-        "VSVS: sign up for a class visit",
-        "Hi {name},\n\n"
-        "You haven't signed up for any VSVS class visits yet. Spots fill on a first-come basis, so the sooner "
-        "you sign up the better your chances.\n\n"
-        "Tip: sign up for every time slot you're free for, not just one — the matching system uses your full "
-        "list to find you a seat, and only signing up for one section is the most common reason people don't "
-        "get placed.\n\n"
-        "Log in: {link}\n\n"
-        "Questions? Just reply to this email.\n\n— VSVS",
-    ),
-    "classes_closed": (
-        "VSVS: update on your class visits",
-        "Hi {name},\n\n"
-        "Thank you for signing up for VSVS this semester. Unfortunately, we didn't get enough volunteer sign-ups "
-        "to staff every class, so we've had to close the following class(es) for this semester:\n\n"
-        "{classes}\n\n"
-        "We're sorry for the inconvenience. Any of your other classes that aren't listed above are still on, "
-        "and you can check them at {link}.\n\n"
-        "Questions? Just reply to this email.\n\n— VSVS",
-    ),
-}
-
-
-def _template(db: Session, key: str) -> tuple[str, str, bool]:
-    """(subject, body, is_default) — the saved version, else the default."""
-    row = db.get(EmailTemplate, key)
-    if row:
-        return row.subject, row.body, False
-    subject, body = DEFAULT_TEMPLATES[key]
-    return subject, body, True
-
-
-def _render(body: str, name: str, link: str, classes: str = "") -> tuple[str, str]:
-    """Plain-text and HTML parts of a template body. Placeholders are
-    substituted literally, so stray braces in the text are harmless."""
-    text = body.replace("{name}", name).replace("{link}", link).replace("{classes}", classes)
-    esc = html_lib.escape(body).replace("{name}", html_lib.escape(name))
-    esc = esc.replace("{classes}", html_lib.escape(classes))
-    esc = esc.replace("{link}", f"<a href='{html_lib.escape(link)}'>{html_lib.escape(link)}</a>")
-    html = "".join(f"<p>{p.replace(chr(10), '<br>')}</p>" for p in esc.split("\n\n") if p.strip())
-    return text, html
+def _campaign_key(key: str) -> str:
+    if key not in campaigns.DEFAULT_TEMPLATES:
+        raise HTTPException(404, "No such email")
+    return key
 
 
 @router.get("/templates/{key}", response_model=EmailTemplateOut)
 def get_template(key: str, db: Session = Depends(get_db)):
-    if key not in DEFAULT_TEMPLATES:
-        raise HTTPException(404, "No such template")
-    subject, body, is_default = _template(db, key)
+    subject, body, is_default = campaigns.template(db, _campaign_key(key))
     return EmailTemplateOut(key=key, subject=subject, body=body, is_default=is_default)
 
 
 @router.put("/templates/{key}", response_model=EmailTemplateOut)
 def save_template(key: str, body: EmailTemplateIn, db: Session = Depends(get_db)):
-    if key not in DEFAULT_TEMPLATES:
-        raise HTTPException(404, "No such template")
-    row = db.get(EmailTemplate, key) or EmailTemplate(key=key)
+    row = db.get(EmailTemplate, _campaign_key(key)) or EmailTemplate(key=key)
     row.subject, row.body, row.updated_at = body.subject.strip(), body.body, datetime.utcnow()
     db.add(row)
     db.commit()
@@ -250,25 +161,57 @@ def save_template(key: str, body: EmailTemplateIn, db: Session = Depends(get_db)
 @router.delete("/templates/{key}", response_model=EmailTemplateOut)
 def reset_template(key: str, db: Session = Depends(get_db)):
     """Drop the saved version and go back to the built-in default."""
-    if key not in DEFAULT_TEMPLATES:
-        raise HTTPException(404, "No such template")
-    row = db.get(EmailTemplate, key)
+    row = db.get(EmailTemplate, _campaign_key(key))
     if row:
         db.delete(row)
         db.commit()
-    subject, body, _ = _template(db, key)
+    subject, body, _ = campaigns.template(db, key)
     return EmailTemplateOut(key=key, subject=subject, body=body, is_default=True)
 
 
-def _send_signup_reminder_email(db: Session, user: User) -> None:
-    subject, body, _ = _template(db, "signup_reminder")
-    text, html = _render(body, user.name, FRONTEND_URL)
-    mailer.send_email(user.email, subject, text, html)
+@router.post("/campaigns/{key}/preview", response_model=CampaignPreviewOut)
+def preview_campaign(key: str, draft: CampaignDraftIn | None = None, db: Session = Depends(get_db)):
+    """Exactly what each recipient would get, using the saved template or
+    an unsaved draft of it. Sends nothing."""
+    title, _, _, placeholders = campaigns.DEFAULT_TEMPLATES[_campaign_key(key)]
+    subject, body, is_default = campaigns.template(db, key)
+    if draft and draft.subject is not None:
+        subject = draft.subject
+    if draft and draft.body is not None:
+        body = draft.body
+    out = []
+    for r in campaigns.recipients(db, key):
+        text, _ = campaigns.render(body, r.values)
+        out.append(CampaignRecipientOut(id=r.id, name=r.name, email=r.email, note=r.note,
+                                        subject=subject.replace("{name}", r.name), text=text))
+    return CampaignPreviewOut(key=key, title=title, subject=subject, body=body, is_default=is_default,
+                              placeholders=placeholders, recipients=out)
+
+
+@router.post("/campaigns/{key}/send", response_model=list[TeacherEmailResult])
+def send_campaign(key: str, body: CampaignSendIn, db: Session = Depends(get_db)):
+    """Send the (possibly edited) email to the chosen recipients only."""
+    _campaign_key(key)
+    chosen = set(body.ids)
+    results: list[TeacherEmailResult] = []
+    for r in campaigns.recipients(db, key):
+        if r.id not in chosen:
+            continue
+        try:
+            values = dict(r.values)
+            if r.prepare:
+                values.update(r.prepare())
+            text, html = campaigns.render(body.body, values)
+            mailer.send_email(r.email, body.subject.replace("{name}", r.name), text, html)
+            results.append(TeacherEmailResult(id=r.id, name=r.name, email=r.email, sent=True, detail="Sent."))
+        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
+            results.append(TeacherEmailResult(id=r.id, name=r.name, email=r.email, sent=False, detail=str(e)))
+    return results
 
 
 @router.post("/matching/run", response_model=MatchingReport)
-def run(db: Session = Depends(get_db)):
-    return run_matching(db)
+def run(rebalance: bool = False, dry_run: bool = False, db: Session = Depends(get_db)):
+    return run_matching(db, rebalance=rebalance, dry_run=dry_run)
 
 
 # ------------------------------------------------------------ team leaders
@@ -399,56 +342,6 @@ def exclude_empty_classes(dry_run: bool = False, db: Session = Depends(get_db)):
     return out
 
 
-def _closed_by_teacher(db: Session) -> dict[int, tuple[User, list[str]]]:
-    """Teachers with classes closed for low volume → one line per class."""
-    today = datetime.now().date()
-    rows = (
-        db.query(ClassSection)
-        .filter(ClassSection.day >= today, ClassSection.excluded.is_(True), ClassSection.excluded_reason == "low_volume")
-        .order_by(ClassSection.day)
-        .all()
-    )
-    classes: dict[tuple, list[ClassSection]] = {}
-    for s in rows:
-        classes.setdefault(series_key(s), []).append(s)
-    out: dict[int, tuple[User, list[str]]] = {}
-    for visits in classes.values():
-        a, b = visits[0], visits[-1]
-        hours = f"{a.start_time:%-I:%M}–{a.end_time:%-I:%M %p}"
-        if a.day == b.day:
-            when = f"{a.day:%A, %b %-d}, {hours}"
-        else:
-            when = f"{a.day:%A}s {hours}, {a.day:%b %-d} – {b.day:%b %-d}"
-        out.setdefault(a.teacher_id, (a.teacher, []))[1].append(f"- {a.name} ({when})")
-    return out
-
-
-@router.get("/teachers/closed-classes", response_model=list[TeacherEmailResult])
-def closed_classes_preview(db: Session = Depends(get_db)):
-    """Who the closed-classes email would go to, without sending."""
-    return [
-        TeacherEmailResult(id=t.id, name=t.name, email=t.email, sent=False, detail="\n".join(sorted(lines)))
-        for t, lines in sorted(_closed_by_teacher(db).values(), key=lambda x: x[0].name)
-    ]
-
-
-@router.post("/teachers/email/closed-classes", response_model=list[TeacherEmailResult])
-def email_closed_classes(db: Session = Depends(get_db)):
-    """Tell each teacher which of their classes were closed for low
-    volume, using the editable "classes_closed" template."""
-    subject, body, _ = _template(db, "classes_closed")
-    results: list[TeacherEmailResult] = []
-    for t, lines in sorted(_closed_by_teacher(db).values(), key=lambda x: x[0].name):
-        classes = "\n".join(sorted(lines))
-        try:
-            text, html = _render(body, t.name, f"{FRONTEND_URL}/teacher.html", classes)
-            mailer.send_email(t.email, subject, text, html)
-            results.append(TeacherEmailResult(id=t.id, name=t.name, email=t.email, sent=True, detail=classes))
-        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
-            results.append(TeacherEmailResult(id=t.id, name=t.name, email=t.email, sent=False, detail=str(e)))
-    return results
-
-
 # ------------------------------------------------------- manual assignment
 
 
@@ -561,6 +454,7 @@ def _auth_out(a: TeacherAuthorization, passcode: str | None = None) -> TeacherAu
         created_at=a.created_at,
         activated=a.activated_user_id is not None,
         activated_user_id=a.activated_user_id,
+        low_priority=bool(a.activated_user and a.activated_user.low_priority),
         passcode=passcode,
     )
 
@@ -595,6 +489,17 @@ def reset_passcode(auth_id: int, body: PasscodeResetIn | None = None, db: Sessio
     return _auth_out(a, passcode)
 
 
+@router.post("/teachers/{auth_id}/low-priority", response_model=TeacherAuthOut)
+def toggle_low_priority(auth_id: int, db: Session = Depends(get_db)):
+    """Flip whether rebalancing fills this teacher's classes last."""
+    a = db.get(TeacherAuthorization, auth_id)
+    if not a or not a.activated_user:
+        raise HTTPException(404, "No activated teacher account for that authorization")
+    a.activated_user.low_priority = not a.activated_user.low_priority
+    db.commit()
+    return _auth_out(a)
+
+
 @router.post("/teachers/{auth_id}/toggle", response_model=TeacherAuthOut)
 def toggle_teacher(auth_id: int, db: Session = Depends(get_db)):
     a = db.get(TeacherAuthorization, auth_id)
@@ -603,112 +508,6 @@ def toggle_teacher(auth_id: int, db: Session = Depends(get_db)):
     a.active = not a.active
     db.commit()
     return _auth_out(a)
-
-
-@router.post("/teachers/email", response_model=list[TeacherEmailResult])
-def email_teachers(body: TeacherEmailIn, db: Session = Depends(get_db)):
-    """Emails each teacher authorization: an activated teacher gets a
-    login link plus their upcoming class dates to double-check; a
-    not-yet-activated one gets a freshly issued passcode plus the
-    registration link. Issues a new passcode for every unactivated
-    recipient (the old one isn't recoverable — it's stored hashed), so a
-    re-send always hands out a code that still works."""
-    q = db.query(TeacherAuthorization).filter(TeacherAuthorization.active.is_(True))
-    if body.auth_ids is not None:
-        q = q.filter(TeacherAuthorization.id.in_(body.auth_ids))
-    results: list[TeacherEmailResult] = []
-    for auth in q.order_by(TeacherAuthorization.name).all():
-        try:
-            if auth.activated_user_id:
-                sections = (
-                    db.query(ClassSection)
-                    .filter(ClassSection.teacher_id == auth.activated_user_id, ClassSection.is_candidate.is_(False))
-                    .order_by(ClassSection.day, ClassSection.start_time)
-                    .all()
-                )
-                _send_confirm_dates_email(auth, sections)
-                detail = f"Login link sent ({len(sections)} section(s) listed)."
-            else:
-                passcode = secrets.token_hex(3).upper()
-                auth.passcode_hash = hash_password(passcode)
-                db.commit()
-                _send_passcode_email(auth, passcode)
-                detail = "New passcode issued and emailed."
-            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=True, detail=detail))
-        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
-            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=False, detail=str(e)))
-    return results
-
-
-@router.post("/teachers/email/broadcast", response_model=list[TeacherEmailResult])
-def broadcast_teachers(body: TeacherBroadcastIn, db: Session = Depends(get_db)):
-    """Sends the same subject/body to every (or a chosen subset of) active
-    teacher authorizations, e.g. an announcement unrelated to login/passcode
-    status. Plain text; newlines become <br> for the HTML part."""
-    q = db.query(TeacherAuthorization).filter(TeacherAuthorization.active.is_(True))
-    if body.auth_ids is not None:
-        q = q.filter(TeacherAuthorization.id.in_(body.auth_ids))
-    html = "".join(f"<p>{line}</p>" for line in body.body.split("\n\n"))
-    results: list[TeacherEmailResult] = []
-    for auth in q.order_by(TeacherAuthorization.name).all():
-        try:
-            mailer.send_email(auth.email, body.subject, body.body, html)
-            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=True, detail="Sent."))
-        except Exception as e:  # one bad address/SMTP hiccup shouldn't stop the batch
-            results.append(TeacherEmailResult(id=auth.id, name=auth.name, email=auth.email, sent=False, detail=str(e)))
-    return results
-
-
-def _send_passcode_email(auth: TeacherAuthorization, passcode: str) -> None:
-    register_url = f"{FRONTEND_URL}/teacher.html"
-    text = (
-        f"Hi {auth.name},\n\n"
-        f"VSVS has a teacher account waiting for you at {auth.school or 'your school'}. "
-        f"Use this passcode to activate it:\n\n"
-        f"  Passcode: {passcode}\n\n"
-        f"1. Go to {register_url}\n"
-        f"2. Register with this email address ({auth.email}) and the passcode above\n"
-        f"3. Set your own password, then add or confirm your class date(s) and times\n\n"
-        f"Questions? Just reply to this email.\n\n"
-        f"— VSVS"
-    )
-    html = (
-        f"<p>Hi {auth.name},</p>"
-        f"<p>VSVS has a teacher account waiting for you at {auth.school or 'your school'}. "
-        f"Use this passcode to activate it:</p>"
-        f"<p style='font-size:20px;letter-spacing:2px'><b>{passcode}</b></p>"
-        f"<ol><li>Go to <a href='{register_url}'>{register_url}</a></li>"
-        f"<li>Register with this email address (<b>{auth.email}</b>) and the passcode above</li>"
-        f"<li>Set your own password, then add or confirm your class date(s) and times</li></ol>"
-        f"<p>Questions? Just reply to this email.</p><p>— VSVS</p>"
-    )
-    mailer.send_email(auth.email, "VSVS: activate your teacher account", text, html)
-
-
-def _send_confirm_dates_email(auth: TeacherAuthorization, sections: list[ClassSection]) -> None:
-    login_url = f"{FRONTEND_URL}/teacher.html"
-    if sections:
-        lines = [f"  - {s.name}: {s.day.strftime('%A, %B %d')} {s.start_time.strftime('%-I:%M %p')}–{s.end_time.strftime('%-I:%M %p')}" for s in sections]
-        list_text = "\n".join(lines)
-        list_html = "".join(f"<li>{s.name}: {s.day.strftime('%A, %B %d')} {s.start_time.strftime('%-I:%M %p')}–{s.end_time.strftime('%-I:%M %p')}</li>" for s in sections)
-    else:
-        list_text = "  (no class dates on file yet)"
-        list_html = "<li>(no class dates on file yet)</li>"
-    text = (
-        f"Hi {auth.name},\n\n"
-        f"Please double-check the date(s) and time(s) on file for your VSVS class section(s):\n\n"
-        f"{list_text}\n\n"
-        f"Log in at {login_url} to confirm or correct these before volunteers sign up.\n\n"
-        f"— VSVS"
-    )
-    html = (
-        f"<p>Hi {auth.name},</p>"
-        f"<p>Please double-check the date(s) and time(s) on file for your VSVS class section(s):</p>"
-        f"<ul>{list_html}</ul>"
-        f"<p>Log in at <a href='{login_url}'>{login_url}</a> to confirm or correct these before volunteers sign up.</p>"
-        f"<p>— VSVS</p>"
-    )
-    mailer.send_email(auth.email, "VSVS: please confirm your class date(s)", text, html)
 
 
 @router.get("/candidates", response_model=list[CandidateGroupOut])

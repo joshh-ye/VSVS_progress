@@ -77,7 +77,7 @@ async function dashboard() {
         <label class="field">Location / room<input id="location" placeholder="Room 201"></label>
         <label class="field">Start time<input id="start" type="time" value="10:00" required></label>
         <label class="field">End time<input id="end" type="time" value="11:00" required></label>
-        <label class="field">Volunteers needed<input id="capacity" type="number" min="1" max="50" value="4" required></label>
+        <label class="field">Volunteers needed<input id="capacity" type="number" min="3" max="6" value="6" required></label>
         <label class="field">Notes for volunteers<input id="notes" placeholder="Optional — e.g. park in the front lot"></label>
       </div>
       <div class="row"><button type="submit">Add section</button><span class="err" id="err" style="margin:0"></span></div>
@@ -141,7 +141,7 @@ window.editSection = (id) => {
       <label class="field">Location / room<input id="es_location" value="${esc(s.location)}"></label>
       <label class="field">Start time<input id="es_start" type="time" value="${s.start_time.slice(0, 5)}" required></label>
       <label class="field">End time<input id="es_end" type="time" value="${s.end_time.slice(0, 5)}" required></label>
-      <label class="field">Volunteers needed<input id="es_capacity" type="number" min="1" max="50" value="${s.capacity}" required></label>
+      <label class="field">Volunteers needed<input id="es_capacity" type="number" min="3" max="6" value="${Math.min(6, Math.max(3, s.capacity))}" required></label>
       <label class="field">Notes for volunteers<input id="es_notes" value="${esc(s.notes || "")}"></label>
     </div>
     <p class="muted small">Changing the date or time keeps the same roster — assigned volunteers aren't dropped even if they look busy at the new time.</p>

@@ -5,8 +5,9 @@ Postmark, ...). Configured entirely through env vars — see config.py.
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr
 
-from ..config import FROM_EMAIL, FROM_NAME, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_USER
+from ..config import CC_EMAIL, CC_NAME, FROM_EMAIL, FROM_NAME, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_USER
 
 
 def configured() -> bool:
@@ -24,6 +25,10 @@ def send_email(to: str, subject: str, text_body: str, html_body: str | None = No
     msg["Subject"] = subject
     msg["From"] = f"{FROM_NAME} <{FROM_EMAIL}>"
     msg["To"] = to
+    rcpts = [to]
+    if CC_EMAIL and CC_EMAIL.lower() != to.lower():
+        msg["Cc"] = formataddr((CC_NAME, CC_EMAIL))
+        rcpts.append(CC_EMAIL)
     msg.attach(MIMEText(text_body, "plain"))
     if html_body:
         msg.attach(MIMEText(html_body, "html"))
@@ -31,4 +36,4 @@ def send_email(to: str, subject: str, text_body: str, html_body: str | None = No
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
         server.starttls()
         server.login(SMTP_USER, SMTP_PASSWORD)
-        server.sendmail(FROM_EMAIL, [to], msg.as_string())
+        server.sendmail(FROM_EMAIL, rcpts, msg.as_string())

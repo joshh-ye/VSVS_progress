@@ -62,8 +62,9 @@ class SectionIn(BaseModel):
     day: date
     start_time: time
     end_time: time
-    capacity: int = Field(default=4, ge=1, le=50)
-    min_size: int = Field(default=2, ge=1, le=50)
+    # Classes take 3–6 volunteers.
+    capacity: int = Field(default=6, ge=3, le=6)
+    min_size: int = Field(default=3, ge=1, le=6)
 
 
 class PersonOut(BaseModel):
@@ -229,11 +230,27 @@ class StudentSummaryOut(BaseModel):
 # ---------------------------------------------------------------- control
 
 
+class MatchingClassSize(BaseModel):
+    school: str
+    name: str
+    teacher: str
+    low_priority: bool
+    before: int
+    after: int
+    reopened: bool
+    closed: bool = False
+
+
 class MatchingReport(BaseModel):
     moved: list[str]
     promoted: list[str]
     still_waitlisted: list[str]
     placed_total: int
+    reopened: list[str] = []
+    closed: list[str] = []
+    placed_by_calendar: list[str] = []
+    classes: list[MatchingClassSize] = []
+    dry_run: bool = False
 
 
 class ControlSummaryOut(BaseModel):
@@ -299,6 +316,8 @@ class TeacherAuthOut(BaseModel):
     created_at: datetime
     activated: bool
     activated_user_id: int | None
+    # The activated account's low-priority flag (see User.low_priority).
+    low_priority: bool = False
     # Only returned right after creation / reset so control can hand it over.
     passcode: str | None = None
 
@@ -326,6 +345,37 @@ class TeacherBroadcastIn(BaseModel):
 class EmailTemplateIn(BaseModel):
     subject: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=5000)
+
+
+class CampaignDraftIn(BaseModel):
+    # Unsaved edits to preview with; None means "use the saved template".
+    subject: str | None = None
+    body: str | None = None
+
+
+class CampaignSendIn(BaseModel):
+    ids: list[int]
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=5000)
+
+
+class CampaignRecipientOut(BaseModel):
+    id: int
+    name: str
+    email: str
+    note: str
+    subject: str
+    text: str
+
+
+class CampaignPreviewOut(BaseModel):
+    key: str
+    title: str
+    subject: str
+    body: str
+    is_default: bool
+    placeholders: dict[str, str]
+    recipients: list[CampaignRecipientOut]
 
 
 class EmailTemplateOut(EmailTemplateIn):

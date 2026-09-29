@@ -47,6 +47,9 @@ SMTP_USER = os.environ.get("SMTP_USER", "")
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 FROM_EMAIL = os.environ.get("FROM_EMAIL", CONTROL_EMAIL)
 FROM_NAME = os.environ.get("FROM_NAME", "VSVS")
+# Copied (Cc) on every email the site sends. Blank CC_EMAIL turns it off.
+CC_NAME = os.environ.get("CC_NAME", "")
+CC_EMAIL = os.environ.get("CC_EMAIL", "")
 
 # The one week set aside to absorb a class's skipped visit (see
 # routers/section_routes.py::skip_week). There's only one, so each class can

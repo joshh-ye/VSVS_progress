@@ -59,6 +59,11 @@ class User(Base):
     # before it is used for matching. Cleared whenever the calendar changes.
     availability_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
 
+    # Teachers only ------------------------------------------------------
+    # Rebalancing matching fills this teacher's classes last (e.g. they
+    # never confirmed their schedule). Set by control.
+    low_priority: Mapped[bool] = mapped_column(Boolean, default=False)
+
     # Google Calendar connection (optional, read-only free/busy) -----------
     google_refresh_token: Mapped[str | None] = mapped_column(String(512), default=None)
     google_access_token: Mapped[str | None] = mapped_column(String(2048), default=None)
@@ -121,8 +126,8 @@ class ClassSection(Base):
     day: Mapped[date] = mapped_column(Date)
     start_time: Mapped[time] = mapped_column(Time)
     end_time: Mapped[time] = mapped_column(Time)
-    capacity: Mapped[int] = mapped_column(Integer, default=4)
-    min_size: Mapped[int] = mapped_column(Integer, default=2)
+    capacity: Mapped[int] = mapped_column(Integer, default=6)
+    min_size: Mapped[int] = mapped_column(Integer, default=3)
     # Exactly one designated leader per section, chosen by control from the
     # assigned volunteers (ideally those willing_to_be_team_leader).
     team_leader_id: Mapped[int | None] = mapped_column(

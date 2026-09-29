@@ -72,7 +72,24 @@ def series_key(section: ClassSection) -> tuple:
     return (section.teacher_id, section.name)
 
 
-def run_matching(db: Session) -> dict:
+def _placement(students, edges, capacity, seed, locked, phases):
+    """Run augmenting-path placement from `seed`. `phases` is a list of
+    per-class capacity caps applied in turn (each one ≤ the next); students
+    already placed are never un-placed by a later phase, so seats won in an
+    early phase are kept."""
+    assignment = dict(seed)
+    load = {k: 0 for k in capacity}
+    for k in assignment.values():
+        load[k] += 1
+    for caps in phases:
+        unplaced = [vid for vid in students if vid not in assignment]
+        unplaced.sort(key=lambda vid: len(edges.get(vid, [])))  # most constrained first
+        for vid in unplaced:
+            _try_place(vid, edges, load, caps, assignment, locked, set())
+    return assignment
+
+
+def run_matching(db: Session, rebalance: bool = False, dry_run: bool = False) -> dict:
     """Recompute assignments. Only ever called explicitly by control (the
     "run matching" action) — nothing in the student/teacher routes triggers
     this automatically, so a sign-up or a section edit never assigns anyone
@@ -82,80 +99,157 @@ def run_matching(db: Session) -> dict:
     Each student is placed in at most one weekly class and holds a seat on
     every upcoming visit of it. Visits that already happened are left as
     they are. Excluded classes are skipped: their sign-ups stay, as
-    waitlist entries, and their students are placed elsewhere if possible."""
+    waitlist entries, and their students are placed elsewhere if possible.
+
+    rebalance=True re-sorts everyone from scratch (only manual placements
+    stay put), moving students only into classes they signed up for:
+      1. every class of a regular teacher gets up to its minimum size,
+      2. then those classes fill to capacity,
+      3. only then do low-priority teachers' classes (User.low_priority)
+         take the students left over.
+    The minimum size is enforced: a class that would run below it is
+    closed for low volume (one at a time, smallest first, low-priority
+    teachers first; never one holding a manual placement) and its students
+    re-placed. Regular teachers' low-volume-closed classes are reconsidered
+    and reopen if they reach the minimum. Students whose every requested
+    class closed are placed, as a last resort, in an open class they're
+    free for by calendar.
+
+    dry_run=True computes and reports everything, then rolls back."""
     today = datetime.now().date()
     upcoming = db.query(ClassSection).filter(ClassSection.day >= today).all()
-    sections = [s for s in upcoming if not s.excluded]
-    section_ids = {s.id for s in sections}
-    excluded_ids = {s.id for s in upcoming if s.excluded}
-    all_signups = db.query(Signup).all()
-    signups = [su for su in all_signups if su.section_id in section_ids]
-    parked = [su for su in all_signups if su.section_id in excluded_ids]
-
-    visits: dict[tuple, list[ClassSection]] = {}
-    for s in sections:
-        visits.setdefault(series_key(s), []).append(s)
-    for v in visits.values():
-        v.sort(key=lambda s: s.day)
-    key_of = {s.id: series_key(s) for s in sections}
-    # A class's seat count is its tightest visit.
-    capacity = {k: min(s.capacity for s in v) for k, v in visits.items()}
-    load: dict[tuple, int] = {k: 0 for k in visits}
-
-    student_ids = {su.student_id for su in signups} | {su.student_id for su in parked}
-    students = db.query(User).filter(User.id.in_(student_ids)).all() if student_ids else []
-    avail = {
-        v.id: db.query(Availability).filter(Availability.volunteer_id == v.id).all()
-        for v in students
+    reopenable = {
+        s.id for s in upcoming
+        if rebalance and s.excluded and s.excluded_reason == "low_volume" and not s.teacher.low_priority
     }
-    wanted: dict[int, set[tuple]] = {}
-    for su in signups:
-        wanted.setdefault(su.student_id, set()).add(key_of[su.section_id])
+    all_signups = [su for su in db.query(Signup).all() if su.section.day >= today]
+    current = {
+        su.student_id: series_key(su.section) for su in all_signups
+        if su.status == SignupStatus.assigned and not su.section.excluded
+    }
+    avail_cache: dict[int, list[Availability]] = {}
 
-    order = sorted(visits, key=lambda k: (visits[k][0].day, visits[k][0].start_time, str(k)))
-    edges: dict[int, list[tuple]] = {}
-    for v in students:
-        # A student may be moved to any class they are free for on every
-        # visit, not just ones they requested — that is the point of
-        # reshuffling. Classes they explicitly requested count as free even
-        # without calendar data (the request is the availability claim).
-        requested = wanted.get(v.id, set())
-        a = avail.get(v.id, [])
-        edges[v.id] = [
-            k for k in order if k in requested or all(student_free_for(a, s) for s in visits[k])
-        ]
-        # Prefer explicitly requested classes so stable choices win.
-        edges[v.id].sort(key=lambda k: k not in requested)
+    def avail_of(vid: int) -> list[Availability]:
+        if vid not in avail_cache:
+            avail_cache[vid] = db.query(Availability).filter(Availability.volunteer_id == vid).all()
+        return avail_cache[vid]
 
-    # Seed: locked (manual) assignments first — they are immovable — then
-    # current automatic assignments for stability.
-    assignment: dict[int, tuple] = {}
-    locked: set[int] = set()
-    for su in signups:
-        if su.locked and su.status == SignupStatus.assigned and su.student_id not in assignment:
-            k = key_of[su.section_id]
-            assignment[su.student_id] = k
-            load[k] += 1
-            locked.add(su.student_id)
-    for su in signups:
-        if su.status == SignupStatus.assigned and su.student_id not in assignment:
-            k = key_of[su.section_id]
-            if load[k] < capacity[k]:
-                assignment[su.student_id] = k
+    all_student_ids = {su.student_id for su in all_signups}
+    students = db.query(User).filter(User.id.in_(all_student_ids)).all() if all_student_ids else []
+
+    dropped: set[tuple] = set()
+    for _ in range(500):
+        sections = [s for s in upcoming if (not s.excluded or s.id in reopenable) and series_key(s) not in dropped]
+        section_ids = {s.id for s in sections}
+        signups = [su for su in all_signups if su.section_id in section_ids]
+        parked = [su for su in all_signups if su.section_id not in section_ids]
+
+        visits: dict[tuple, list[ClassSection]] = {}
+        for s in sections:
+            visits.setdefault(series_key(s), []).append(s)
+        for v in visits.values():
+            v.sort(key=lambda s: s.day)
+        key_of = {s.id: series_key(s) for s in sections}
+        # A class's seat count is its tightest visit.
+        capacity = {k: min(s.capacity for s in v) for k, v in visits.items()}
+        minimum = {k: min(capacity[k], min(s.min_size for s in v)) for k, v in visits.items()}
+
+        wanted: dict[int, set[tuple]] = {}
+        for su in signups:
+            wanted.setdefault(su.student_id, set()).add(key_of[su.section_id])
+
+        order = sorted(visits, key=lambda k: (visits[k][0].day, visits[k][0].start_time, str(k)))
+        low = {k for k, v in visits.items() if v[0].teacher.low_priority}
+        edges: dict[int, list[tuple]] = {}
+        for v in students:
+            requested = wanted.get(v.id, set())
+            if rebalance:
+                # Only classes the student asked for; regular teachers first.
+                edges[v.id] = sorted((k for k in order if k in requested), key=lambda k: k in low)
+                continue
+            # A student may be moved to any class they are free for on every
+            # visit, not just ones they requested — that is the point of
+            # reshuffling. Classes they explicitly requested count as free even
+            # without calendar data (the request is the availability claim).
+            a = avail_of(v.id)
+            edges[v.id] = [
+                k for k in order if k in requested or all(student_free_for(a, s) for s in visits[k])
+            ]
+            # Prefer explicitly requested classes so stable choices win.
+            edges[v.id].sort(key=lambda k: k not in requested)
+
+        # Seed: locked (manual) assignments first — they are immovable — then,
+        # unless rebalancing, current automatic assignments for stability.
+        seed: dict[int, tuple] = {}
+        load: dict[tuple, int] = {k: 0 for k in visits}
+        locked: set[int] = set()
+        for su in signups:
+            if su.locked and su.status == SignupStatus.assigned and su.student_id not in seed:
+                k = key_of[su.section_id]
+                seed[su.student_id] = k
                 load[k] += 1
+                locked.add(su.student_id)
+        if not rebalance:
+            for su in signups:
+                if su.status == SignupStatus.assigned and su.student_id not in seed:
+                    k = key_of[su.section_id]
+                    if load[k] < capacity[k]:
+                        seed[su.student_id] = k
+                        load[k] += 1
+            phases = [capacity]
+        else:
+            regular_min = {k: 0 if k in low else minimum[k] for k in visits}
+            regular_full = {k: 0 if k in low else capacity[k] for k in visits}
+            phases = [regular_min, regular_full, capacity]
 
-    before = dict(assignment)
-    unplaced = [v.id for v in students if v.id not in assignment]
-    unplaced.sort(key=lambda vid: len(edges.get(vid, [])))  # most constrained first
-    for vid in unplaced:
-        _try_place(vid, edges, load, capacity, assignment, locked, set())
+        before = dict(seed) if not rebalance else {vid: k for vid, k in current.items() if k in visits}
+        assignment = _placement([v.id for v in students], edges, capacity, seed, locked, phases)
+
+        n_in: dict[tuple, int] = {}
+        for k in assignment.values():
+            n_in[k] = n_in.get(k, 0) + 1
+        if not rebalance:
+            break
+        # Enforce the minimum: close the weakest under-minimum class and redo.
+        holds_manual = {seed[vid] for vid in locked}
+        short = [
+            k for k in visits
+            if 0 < n_in.get(k, 0) < minimum[k] and k not in holds_manual
+        ]
+        if not short:
+            break
+        demand = {k: len({su.student_id for s in visits[k] for su in s.signups}) for k in short}
+        dropped.add(min(short, key=lambda k: (k not in low, n_in[k], demand[k], str(k))))
+
+    # Last resort for students whose every requested class closed: an open
+    # class at or above its minimum with room, that they're free for.
+    by_calendar: list[str] = []
+    if rebalance:
+        for v in students:
+            if v.id in assignment:
+                continue
+            a = avail_of(v.id)
+            for k in order:
+                if n_in.get(k, 0) >= minimum[k] and n_in[k] < capacity[k] and all(student_free_for(a, s) for s in visits[k]):
+                    assignment[v.id] = k
+                    n_in[k] += 1
+                    by_calendar.append(v.name)
+                    break
+
+    reopened = sorted(
+        {k for k, v in visits.items() if v[0].id in reopenable and n_in.get(k, 0) > 0},
+        key=lambda k: (visits[k][0].school, visits[k][0].name),
+    )
+    # Classes that were open but now close for falling under the minimum.
+    closed_keys = {k for k in dropped if any(not s.excluded for s in upcoming if series_key(s) == k)}
 
     # Write results back to signup rows: a seat on every visit of the
     # student's class, waitlisted everywhere else.
     names = {v.id: v.name for v in students}
 
     def label(k: tuple) -> str:
-        first, n = visits[k][0], len(visits[k])
+        vs = sorted((s for s in upcoming if series_key(s) == k), key=lambda s: s.day)
+        first, n = vs[0], len(vs)
         when = f"{first.day:%A}s {first.start_time:%-I:%M %p}" if n > 1 else f"{first.day:%b %-d} {first.start_time:%-I:%M %p}"
         return f"{first.school} · {first.name} ({when}, {n} visit{'s' if n != 1 else ''})"
 
@@ -184,26 +278,66 @@ def run_matching(db: Session) -> dict:
             su.status = SignupStatus.assigned if mine else SignupStatus.waitlisted
             if vid in locked and mine:
                 su.locked = True
-        prev = before.get(vid)
+        prev = before.get(vid, current.get(vid) if rebalance else None)
         if prev is None:
             promoted.append(f"{names[vid]} → {label(target)}")
         elif prev != target:
             moved.append(f"{names[vid]}: {label(prev)} → {label(target)}")
 
+    # Reopen the closed classes that reached their minimum size; close the
+    # open ones that fell under it.
+    for k in reopened:
+        for s in visits[k]:
+            s.excluded, s.excluded_reason = False, None
+    for s in upcoming:
+        if series_key(s) in closed_keys:
+            s.excluded, s.excluded_reason = True, "low_volume"
+
     # A team leader who is no longer assigned to their section loses the role.
     for s in upcoming:
-        if s.excluded:
+        if s.excluded and s.team_leader_id is not None:
             s.team_leader_id = None
     for s in sections:
         if s.team_leader_id is not None and assignment.get(s.team_leader_id) != key_of[s.id]:
             s.team_leader_id = None
 
-    db.commit()
+    # Class sizes after placement, for the report.
+    classes = [
+        {
+            "school": visits[k][0].school,
+            "name": visits[k][0].name,
+            "teacher": visits[k][0].teacher.name,
+            "low_priority": k in low,
+            "before": sum(1 for v in current.values() if v == k) if rebalance else sum(1 for v in before.values() if v == k),
+            "after": n_in.get(k, 0),
+            "reopened": k in reopened,
+            "closed": False,
+        }
+        for k in sorted(visits, key=lambda k: (visits[k][0].teacher.name, visits[k][0].name))
+        if not (visits[k][0].id in reopenable and k not in reopened)
+    ]
+    for k in sorted(closed_keys, key=str):
+        first = next(s for s in upcoming if series_key(s) == k)
+        classes.append({
+            "school": first.school, "name": first.name, "teacher": first.teacher.name,
+            "low_priority": first.teacher.low_priority, "before": sum(1 for v in current.values() if v == k),
+            "after": 0, "reopened": False, "closed": True,
+        })
+
+    if dry_run:
+        db.rollback()
+    else:
+        db.commit()
     return {
         "moved": moved,
         "promoted": promoted,
         "still_waitlisted": still_waitlisted,
         "placed_total": len(assignment),
+        "reopened": [label(k) for k in reopened],
+        "closed": [label(k) for k in sorted(closed_keys, key=str)],
+        "placed_by_calendar": by_calendar,
+        "classes": classes,
+        "dry_run": dry_run,
     }
 
 

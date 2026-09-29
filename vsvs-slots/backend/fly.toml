@@ -11,6 +11,8 @@ primary_region = "ord"
   ALLOWED_EMAIL_DOMAINS = "vanderbilt.edu"
   CONTROL_EMAIL = "control@vsvs.org"
   SEED_DEMO = "0"
+  CC_NAME = "Drinnon, Joshua"
+  CC_EMAIL = "joshua.drinnon@Vanderbilt.Edu"
 
 [http_service]
   internal_port = 8000

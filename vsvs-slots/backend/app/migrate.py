@@ -55,6 +55,7 @@ def upgrade(engine: Engine) -> list[str]:
                 "calendar_updated_at": "TIMESTAMP",
                 "calendar_source": "availabilitysource",
                 "availability_confirmed_at": "TIMESTAMP",
+                "low_priority": "BOOLEAN NOT NULL DEFAULT FALSE",
             }
             for name, ddl in adds.items():
                 if name not in cols:
