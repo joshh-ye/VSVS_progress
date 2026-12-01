@@ -1,16 +1,21 @@
 # VSVS Volunteer Scheduling
 
 Scheduling site for Vanderbilt Student Volunteers for Science. Teachers
-publish class sections that need volunteers; students import their calendar,
-confirm when they're free, and sign up; a matching engine assigns each student
-a seat and keeps the fill rate maximal; VSVS control sees the whole program,
-picks team leaders, and authorizes teachers.
+publish weekly classes that need volunteers; students import their calendar,
+confirm when they're free, and sign up; when control runs matching, each
+student gets a seat in one weekly class and as many students as possible are
+placed; VSVS control sees the whole program, picks team leaders, closes
+classes that are too small, authorizes teachers and emails everyone.
+
+![Control dashboard](screenshots/control-dashboard.png)
 
 ## Stack
 
 - **Backend:** FastAPI + SQLAlchemy + PostgreSQL (`backend/`)
 - **Frontend:** static pages served by nginx (`frontend/`) — no build step
-- **Local orchestration:** Docker Compose. Cloud deployment comes later.
+- **Local:** Docker Compose
+- **Deployed:** Fly.io, as `vsvs-slots-web` (`frontend/fly.toml`) and
+  `vsvs-slots-api` (`backend/fly.toml`)
 
 ## Run it
 
@@ -57,7 +62,7 @@ All local-only dummy accounts. Password for every demo student and teacher is
 A sample calendar export for the student demo is in `demo/sample-calendar.ics`
 (recurring classes, a lab, a job shift, an all-day trip; Aug–Dec 2026).
 
-## The two demos
+## The demos
 
 **Student:** open http://localhost:3000 → *Create an account* (must be
 `@vanderbilt.edu`) → *Import your calendar* → upload `demo/sample-calendar.ics`
@@ -71,7 +76,16 @@ summary tiles + every section grouped by school and date, with filters →
 click a section for names, emails, team leader picker, manual assign/remove
 and the waitlist → *Students* tab (calendar/confirmation status, who's willing
 to lead) → *Teachers* tab (issue/reset passcodes) → *Matching* tab (run it and
-read who moved, who was promoted, who is still waiting).
+read who moved, who was promoted, who is still waiting). The dashboard also
+has *Rebalance…* (re-sort everyone into classes of 3–6, previewed as a dry run
+first), *Exclude empty classes*, *Pick team leaders*, and the email buttons.
+Every email opens a preview where you can edit the wording, see each
+recipient's copy and untick people before sending.
+
+**Teacher:** open http://localhost:3000/teacher.html → log in as
+`asmith@jeffersonms.org` (or activate `ppatel@hillsboro.org` with its
+passcode) → add or edit a weekly class → *Skip this week* on a class to push
+its remaining visits back into the makeup week → *Undo skip* to restore it.
 
 ## How it works
 
@@ -82,8 +96,12 @@ passcode issued by control (`/auth/teacher/register` checks it server-side).
 There is one control account, created from env vars. No public role selector.
 
 **Class sections** (`ClassSection`): school, section name, teacher, date,
-time, capacity, location, and one `team_leader_id` chosen by control from the
-students assigned to it. Sign-ups (`Signup`) are `assigned` or `waitlisted`;
+time, capacity (3–6 by default), location, and one `team_leader_id` chosen by
+control from the students assigned to it. Each row is one visit; all visits
+of the same teacher + class name form a **weekly class** that shares one
+roster. Signing up or cancelling applies to every upcoming visit. Control can
+exclude a class from matching (by hand, or as low volume when it's empty);
+its sign-ups stay as waitlist entries and its students are placed elsewhere. Sign-ups (`Signup`) are `assigned` or `waitlisted`;
 `locked` + `assigned_by` mark manual placements by control, which the
 matching engine never moves.
 
@@ -95,10 +113,36 @@ re-import or manual edit clears the confirmation.
 
 **Matching** (`services/matching.py`): bipartite matching with capacities
 (max-flow via augmenting paths). Every sign-up is a request; each student gets
-one seat. When a section is full, an assigned student who is free for another
-open section can be moved along a chain so the waitlisted student fits.
-Runs on every sign-up, cancellation, section deletion, control removal, or on
-demand from the control dashboard, which shows the resulting moves.
+one seat in one weekly class (all of that class's visits together). When a
+class is full, an assigned student who is free for another open class can be
+moved along a chain so the waitlisted student fits. Matching runs only when
+control starts it from the control dashboard, which shows the resulting moves.
+Sign-ups, cancellations and section edits never reshuffle anyone by
+themselves.
+
+**Rebalance** (`POST /control/matching/run?rebalance=true`, with
+`dry_run=true` for the preview): re-sorts students from scratch into classes
+they asked for. Regular teachers' classes get their minimum first, then fill
+up; low-priority teachers only take students left over. Classes that would
+run under the minimum are closed (smallest and low-priority first, never one
+holding a manual placement), and students whose every choice closed are
+placed in an open class they're free for.
+
+**Candidate days** (`services/candidates.py`): when a classroom has more than
+one workable weekday, one ordinary class is published per option (same
+`candidate_group`). Student sign-ups decide which day the classroom keeps.
+
+**Skipping a week** (`POST /sections/{id}/skip`): cancels that visit, moves
+every later visit one slot earlier, and puts the last one in the makeup week
+(same weekday, between `MAKEUP_WEEK_START` and `MAKEUP_WEEK_END`). Each class
+can do this once. `POST /sections/{id}/unskip` restores the original dates
+from a saved snapshot.
+
+**Email** (`services/campaigns.py`): mass emails are editable templates with
+`{placeholders}`. Control previews every recipient's copy, can change the
+wording for one send or save it as the default, and unticks anyone before
+sending. Nothing is sent automatically. Every email Cc's `CC_NAME`/`CC_EMAIL`
+when set.
 
 **Privacy.** Student API responses contain counts, their own status and the
 team leader's name only. Names and emails appear in the control and teacher
@@ -134,31 +178,27 @@ for the next `GOOGLE_SYNC_DAYS` (default 60) are pulled via the free/busy API.
 | `DAY_START_HOUR` / `DAY_END_HOUR` | `7` / `21` | daily window that can be "available" |
 | `CALENDAR_TZ` | `America/Chicago` | time zone section times are entered in |
 | `APP_SECRET` | `local-dev-secret` | token signing secret |
+| `FRONTEND_URL` | `http://localhost:3000` | site address used in links, e.g. teacher login emails |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` | empty / `587` | outgoing mail server |
+| `FROM_EMAIL` / `FROM_NAME` | control email / `VSVS` | sender of every email |
+| `CC_NAME` / `CC_EMAIL` | empty | Cc'd on every outgoing email |
+| `MAKEUP_WEEK_START` / `MAKEUP_WEEK_END` | `2026-11-09` / `2026-11-12` | the one makeup week skipped visits move into |
 
 ## API summary
 
-| Method | Path | Who |
-|---|---|---|
-| POST | /auth/register, /auth/login | anyone (register = students only) |
-| POST | /auth/teacher/register | teacher with passcode |
-| GET | /auth/google/connect, /auth/google/callback | student |
-| GET | /me/summary · PATCH /me/preferences | student |
-| GET | /sections | any signed-in user |
-| GET | /sections/mine · POST /sections · DELETE /sections/{id} | teacher |
-| POST/DELETE | /sections/{id}/signup | student |
-| GET | /availability, /availability/summary | student |
-| POST | /availability, /availability/busy, /availability/confirm | student |
-| DELETE | /availability/{id}, /availability/busy/{id} | student |
-| POST | /availability/ics-upload, /availability/google-live-sync, /availability/google-sync | student |
-| GET | /control/summary, /control/sections, /control/students, /control/leader-volunteers | control |
-| POST | /control/matching/run | control |
-| PUT | /control/sections/{id}/team-leader | control |
-| POST/DELETE | /control/sections/{id}/assign[/{student_id}] | control |
-| GET/POST | /control/teachers · POST /control/teachers/{id}/reset, /toggle | control |
+The full, always-current list is at http://localhost:8000/docs. Routes are
+grouped by prefix:
 
-Auth is a signed bearer token returned by login. Local-dev grade — swap for
-proper JWT/OAuth in the cloud phase. `postman_collection.json` covers all of
-the above and stores tokens in collection variables.
+| Prefix | Who | What |
+|---|---|---|
+| `/auth` | anyone | student register/login, teacher passcode activation, Google Calendar connect |
+| `/me` | student | own summary and preferences (e.g. willing to lead) |
+| `/availability` | student | free/busy windows, `.ics` and Google imports, confirm |
+| `/sections` | teachers, students | list classes; teachers add/edit/delete, skip and unskip a week; students sign up and cancel |
+| `/control` | control | dashboard data, matching and rebalance, manual assign, team leaders (by hand or auto), exclude classes, teachers and passcodes, low-priority teachers, candidate days, email templates and campaigns, CSV export |
+
+Auth is a signed bearer token returned by login. `postman_collection.json`
+covers the original routes and stores tokens in collection variables.
 
 ## Schema upgrades
 
